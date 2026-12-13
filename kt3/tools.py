@@ -190,10 +190,25 @@ class Corpus:
                start: str | None = None, end: str | None = None, recent: bool = False) -> list[dict]:
         deadline = perf_counter() + LIMITS["retrieve_documents"][1]
         words = tokenize(query)
-        kinds = (kind,) if isinstance(kind, str) else kind
         ranked = []
+        for doc, effective in self.matching_documents(
+            kind=kind, as_of=as_of, plan=plan, current=current, version=version, start=start, end=end,
+            deadline=deadline,
+        ):
+            score = sum(
+                5 * bool(doc["title_index"][word]) + 3 * bool(doc["section_index"][word])
+                + min(doc["body_index"][word], 2) for word in words
+            )
+            ranked.append((effective if recent else "", score, effective, doc["metadata"]["doc_id"], doc))
+        ranked.sort(key=lambda item: item[:4], reverse=True)
+        return [item[-1] for item in ranked[:5]]
+
+    def matching_documents(self, *, kind: str | tuple[str, ...], as_of: str, plan: str | None = None,
+                           current: bool = False, version: str | None = None,
+                           start: str | None = None, end: str | None = None, deadline: float | None = None):
+        kinds = (kind,) if isinstance(kind, str) else kind
         for doc in self.documents:
-            if perf_counter() > deadline:
+            if deadline is not None and perf_counter() > deadline:
                 raise ToolError("timeout", "Поиск превысил лимит времени.")
             m = doc["metadata"]
             if m["document_type"] not in kinds or (plan and m.get("plan") != plan):
@@ -205,13 +220,7 @@ class Corpus:
                 continue
             if (start and effective < start) or (end and effective > end):
                 continue
-            score = sum(
-                5 * bool(doc["title_index"][word]) + 3 * bool(doc["section_index"][word])
-                + min(doc["body_index"][word], 2) for word in words
-            )
-            ranked.append((effective if recent else "", score, effective, m["doc_id"], doc))
-        ranked.sort(key=lambda item: item[:4], reverse=True)
-        return [item[-1] for item in ranked[:5]]
+            yield doc, effective
 
 
 def calculate(operation: str, rows: list[dict]) -> list[dict]:

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import platform
 import sqlite3
 import sys
@@ -12,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from time import perf_counter, process_time
 from uuid import uuid4
+
+from numpy import percentile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "eval"))
@@ -67,8 +70,8 @@ def load_holdout(path: Path, expected_sha256: str, visible: list[dict]) -> list[
 
 
 def quantiles(milliseconds: list[float]) -> dict:
-    ordered = sorted(milliseconds)
-    return {f"p{p}_ms": ordered[math.ceil(len(ordered) * p / 100) - 1] for p in (50, 95)}
+    p50, p95 = percentile(milliseconds, [50, 95], method="inverted_cdf")
+    return {"p50_ms": float(p50), "p95_ms": float(p95)}
 
 
 def measure(corpus: Corpus, mode: str, session: Session, question: str, reference: str, rate: float,
@@ -196,7 +199,9 @@ def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate:
             trace_options = {}
             if trace_context is not None:
                 trace_options["trace_context"] = {**trace_context, "eval_id": record["id"], "repeat": repeat}
-            # Only user input and time cross the runtime boundary.
+            # Apply the simulated environment without passing the rubric to the runtime.
+            if record.get("simulated_conditions", {}).get("payments_database") == "unavailable":
+                trace_options["fault"] = {"sql": MAX_STEPS}
             output = measure(
                 corpus, mode, Session(), record["question"], record["reference_time"], rate,
                 llm_runner=llm_runner, router=router, **trace_options,
@@ -267,6 +272,8 @@ def main() -> int:
                                   help="Compare on all 45 visible questions.")
     parser.add_argument("--holdout", type=Path, help="Private JSONL with 15 frozen questions.")
     parser.add_argument("--holdout-sha256", help="SHA-256 recorded when the private file was frozen.")
+    parser.add_argument("--holdout-review-output", type=Path,
+                        help="New local file outside the repository for private manual review.")
     args = parser.parse_args()
     if not 1 <= args.repeats <= 10 or not math.isfinite(args.cpu_hour_usd) or args.cpu_hour_usd < 0:
         parser.error("Expected 1-10 repeats and a finite nonnegative CPU-hour rate.")
@@ -279,6 +286,12 @@ def main() -> int:
         parser.error("Expected 45 visible records.")
     if bool(args.holdout) != bool(args.holdout_sha256):
         parser.error("Use --holdout and --holdout-sha256 together.")
+    if args.holdout_review_output is not None:
+        review_path = args.holdout_review_output.resolve()
+        if not args.holdout or review_path.is_relative_to(ROOT) or review_path == args.output.resolve():
+            parser.error("The holdout review needs a separate private file outside the repository.")
+        if review_path.exists() or not review_path.parent.is_dir():
+            parser.error("Use an existing private directory and a new holdout review filename.")
     router_selection_requested = args.router_case or args.router_paraphrases or args.router_all_visible
     if router_selection_requested and not args.include_llm_router:
         parser.error("Use router selection options with --include-llm-router.")
@@ -419,10 +432,17 @@ def main() -> int:
     if holdout_records:
         report["metadata"]["holdout"] = {"cases": len(holdout_records), "sha256": args.holdout_sha256.lower()}
         report["holdout"] = {}
+        private_traces = {}
         holdout_modes = (*MODES, ROUTER_MODE) if router is not None else MODES
         for mode in holdout_modes:
             data = evaluate(corpus, mode, holdout_records, args.repeats, args.cpu_hour_usd, router=router)
             report["holdout"][mode] = {"summary": data["summary"], "by_repeat": data["by_repeat"]}
+            if args.holdout_review_output is not None:
+                private_traces[mode] = {"traces": data["traces"]}
+        if args.holdout_review_output is not None:
+            with open(review_path, "x", encoding="utf-8", opener=lambda path, flags: os.open(path, flags, 0o600)) as private_file:
+                json.dump({"dataset": "holdout", "sha256": args.holdout_sha256.lower(),
+                           "records": holdout_records, "modes": private_traces}, private_file, ensure_ascii=False)
     report["run_wall_ms"] = round((perf_counter() - clocks[0]) * 1000, 3)
     report["run_cpu_seconds"] = process_time() - clocks[1]
     report["run_estimated_cpu_cost_usd"] = report["run_cpu_seconds"] * args.cpu_hour_usd / 3600

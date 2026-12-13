@@ -125,6 +125,10 @@ class RoutingTest(unittest.TestCase):
         self.assertTrue(report["passed"], report["cases"])
         cases = report["cases"]
         self.assertEqual(cases[0]["output"]["answer"], cases[1]["output"]["answer"])
+        question = cases[0]["question"]
+        rules = run_turn(self.corpus, "system", Session(), question, AT)
+        self.assertEqual(cases[0]["output"]["answer"], rules["answer"])
+        self.assertEqual(cases[0]["output"]["steps"][2]["input"], rules["steps"][1]["input"])
         for case in cases:
             self.assertIn("Изменение числа обращений: +332,52%.", case["output"]["text"])
             self.assertIn("Релиз опубликован 2026-02-15.", case["output"]["text"])
