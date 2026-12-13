@@ -385,7 +385,7 @@ def main() -> int:
     print(json.dumps({mode: data["summary"] for mode, data in report["modes"].items()}, indent=2))
     if router is not None:
         print(json.dumps({"router_comparison": {
-            mode: data["summary"] for mode, data in comparison.items()
+            mode: data["summary"] for mode, data in report["router_comparison"].items()
         }}, indent=2))
     if holdout_records:
         print(json.dumps({"holdout": {

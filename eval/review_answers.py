@@ -15,17 +15,22 @@ def prepare(report: dict) -> dict:
     private = report.get("dataset") == "holdout"
     source = report["records"] if private else list(map(json.loads, VISIBLE.read_text(encoding="utf-8").splitlines()))
     records = {record["id"]: record for record in source}
-    modes = report.get("router_comparison") or report["modes"]
+    comparison = report.get("router_comparison")
+    modes = comparison or report["modes"]
+    router_metadata = report.get("metadata", {}).get("llm_router", {}) if comparison else {}
+    source_case_ids = router_metadata.get("source_case_ids", {})
     rows = []
     for mode, data in modes.items():
         for trace in data["traces"]:
-            record = records[trace["id"]]
+            case_id = trace["id"]
+            record = records[source_case_ids.get(case_id, case_id)]
+            question = trace.get("input", {}).get("question", record["question"])
             output = trace["output"]
             expected_answer = record["expected_behavior"] in SUBSTANTIVE
             actual_answer = output["status"] in SUBSTANTIVE
             rows.append({
-                "mode": mode, "repeat": trace["repeat"], "id": record["id"],
-                "question": record["question"], "expected_behavior": record["expected_behavior"],
+                "mode": mode, "repeat": trace["repeat"], "id": case_id,
+                "question": question, "expected_behavior": record["expected_behavior"],
                 "gold": record["gold"], "output": output,
                 "checklist": [{**item, "passed": None if actual_answer else False}
                               for item in record["answer_checklist"]] if expected_answer else [],
