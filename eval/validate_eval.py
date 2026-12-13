@@ -63,12 +63,12 @@ def validate_step(step: dict, documents: dict, sources: set[str]) -> list[str]:
     return errors
 
 
-def validate_record(record: dict, truth: GroundTruth) -> list[str]:
+def validate_record(record: dict, truth: GroundTruth, *, split: str = "visible") -> list[str]:
     missing = REQUIRED_FIELDS - record.keys()
     if missing:
         return [f"missing fields {sorted(missing)}"]
     errors = []
-    if record["split"] != "visible" or record["eval_version"] != EVAL_VERSION:
+    if record["split"] != split or record["eval_version"] != EVAL_VERSION:
         errors.append("unexpected split or eval version")
     if record["reference_time"] != REFERENCE_TIME:
         errors.append("unexpected reference time")
