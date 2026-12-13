@@ -1,0 +1,86 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "question": "Сравни выручку по регионам за третий квартал 2026 года.",
+      "output": {
+        "status": "refuse",
+        "text": "Доступны выручка за месяц и сравнение обращений вокруг релиза. Для этого вопроса обратитесь к аналитику.",
+        "reason": "unsupported",
+        "answer": null,
+        "steps": [
+          {
+            "step_index": 0,
+            "step": "route_llm",
+            "input": {
+              "model_requested": "gpt-6.2-sol",
+              "prompt_file": "kt3/prompts/llm_router_v2.txt",
+              "prompt_version": "llm_router_v2",
+              "prompt_sha256": "33154f9b750997422db371905a2624d9a7944d5257763cb6d35c826c72c22f06",
+              "langfuse_prompt_name": null,
+              "langfuse_prompt_version": null,
+              "api": "OpenAI Responses API",
+              "sdk_version": "2.14.0",
+              "reasoning_effort": "low",
+              "max_output_tokens": 800,
+              "temperature": null,
+              "seed": null,
+              "timeout_seconds": 30.0,
+              "max_retries": 0,
+              "pricing_snapshot_date": "2026-11-23",
+              "pricing_usd_per_million_tokens": {
+                "input": 2.0,
+                "cached_input": 0.1,
+                "output": 10.0
+              },
+              "reference_time": "2026-10-01T12:00:00+03:00",
+              "task": null
+            },
+            "ttft_ms": 2765.995,
+            "model_actual": "gpt-6.2-sol",
+            "response_id": "resp_0643fa4589babdc1016b1e8591f82487d29f6062e5910fb387",
+            "result": {
+              "action": "unsupported",
+              "period": null,
+              "plan": null,
+              "release_version": null,
+              "comparison_days": null
+            },
+            "duration_ms": 2980.29,
+            "usage": {
+              "input_tokens": 699,
+              "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {
+                  "ttl_30m_tokens": 0,
+                  "ttl_12h_tokens": 0
+                }
+              },
+              "output_tokens": 31,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 730
+            },
+            "model_cost_usd": 0.001708
+          }
+        ],
+        "facts": [],
+        "duration_ms": 2980.697,
+        "ttft_ms": 2765.995,
+        "analyst_recommended": true,
+        "state": {
+          "before": null,
+          "after": null,
+          "user_corrected": false
+        },
+        "step_budget": 6,
+        "model_calls": 1,
+        "model_cost_usd": 0.001708,
+        "trace_id": "072465d0e9adfd03a02128a4e19f4135"
+      },
+      "passed": true
+    }
+  ]
+}

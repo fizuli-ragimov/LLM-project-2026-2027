@@ -1,0 +1,407 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "question": "Как изменилось общее число обращений в течение 29 дней после релиза 2.0 по сравнению с предыдущими 29 днями?",
+      "expected_answer": {
+        "release_date": "2026-02-15",
+        "before": 206,
+        "after": 891
+      },
+      "expected_windows": [
+        {
+          "start": "2026-01-17",
+          "end": "2026-02-14"
+        },
+        {
+          "start": "2026-02-15",
+          "end": "2026-03-15"
+        }
+      ],
+      "passed": true,
+      "output": {
+        "status": "answer",
+        "text": "Релиз опубликован 2026-02-15. 2026-01-17/2026-02-14 — 206 обращений, 2026-02-15/2026-03-15 — 891. Абсолютное изменение на +685 обращений. Изменение числа обращений: +332,52%. Источник количества — support_tickets. [release_2_0, Основные изменения], версия 2.0. «Выпущен новый движок досок и задач. Он ускоряет открытие больших проектов, добавляет представление временной шкалы и позволяет одновременно редактировать задачу нескольким участникам.» Совпадение по времени не доказывает причинность.",
+        "reason": null,
+        "answer": {
+          "before": 206,
+          "after": 891,
+          "change_absolute": 685,
+          "change_percent": 332.52,
+          "release_date": "2026-02-15"
+        },
+        "steps": [
+          {
+            "step_index": 0,
+            "step": "route_llm",
+            "input": {
+              "model_requested": "gpt-6.2-sol",
+              "prompt_file": "kt3/prompts/llm_router_v2.txt",
+              "prompt_version": "llm_router_v2",
+              "prompt_sha256": "33154f9b750997422db371905a2624d9a7944d5257763cb6d35c826c72c22f06",
+              "langfuse_prompt_name": null,
+              "langfuse_prompt_version": null,
+              "api": "OpenAI Responses API",
+              "sdk_version": "2.14.0",
+              "reasoning_effort": "low",
+              "max_output_tokens": 800,
+              "temperature": null,
+              "seed": null,
+              "timeout_seconds": 30.0,
+              "max_retries": 0,
+              "pricing_snapshot_date": "2026-11-23",
+              "pricing_usd_per_million_tokens": {
+                "input": 2.0,
+                "cached_input": 0.1,
+                "output": 10.0
+              },
+              "reference_time": "2026-10-01T12:00:00+03:00",
+              "task": null
+            },
+            "model_actual": "gpt-6.2-sol",
+            "response_id": "resp_08f123d03b754cec016b1e7b64b31c87d2926d9573d79d1d98",
+            "result": {
+              "action": "release_tickets",
+              "period": null,
+              "plan": null,
+              "release_version": "2.0",
+              "comparison_days": 29
+            },
+            "duration_ms": 2884.767,
+            "usage": {
+              "input_tokens": 710,
+              "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {
+                  "ttl_12h_tokens": 0,
+                  "ttl_30m_tokens": 0
+                }
+              },
+              "output_tokens": 35,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 745
+            },
+            "model_cost_usd": 0.00177
+          },
+          {
+            "step_index": 1,
+            "step": "retrieve_documents",
+            "input": {
+              "query": "Как изменилось общее число обращений в течение 29 дней после релиза 2.0 по сравнению с предыдущими 29 днями?",
+              "kind": "release_note",
+              "as_of": "2026-10-01",
+              "version": "2.0"
+            },
+            "result": {
+              "ranked_doc_ids": [
+                "release_2_0"
+              ],
+              "documents": [
+                {
+                  "doc_id": "release_2_0",
+                  "version": "2.0",
+                  "published_at": "2026-02-15"
+                }
+              ]
+            },
+            "duration_ms": 0.546
+          },
+          {
+            "step_index": 2,
+            "step": "sql",
+            "input": {
+              "template": "tickets",
+              "period": "29 days before/after 2026-02-15",
+              "windows": [
+                {
+                  "start": "2026-01-17",
+                  "end": "2026-02-14"
+                },
+                {
+                  "start": "2026-02-15",
+                  "end": "2026-03-15"
+                }
+              ]
+            },
+            "result": {
+              "template": "tickets",
+              "period": "29 days before/after 2026-02-15",
+              "rows": [
+                {
+                  "period": "2026-01-17/2026-02-14",
+                  "ticket_count": 206
+                },
+                {
+                  "period": "2026-02-15/2026-03-15",
+                  "ticket_count": 891
+                }
+              ],
+              "sources": [
+                "support_tickets"
+              ]
+            },
+            "duration_ms": 1.43
+          }
+        ],
+        "facts": [
+          {
+            "fact_id": "f1",
+            "step_index": 1,
+            "kind": "document",
+            "doc_id": "release_2_0",
+            "version": "2.0",
+            "section": "Основные изменения",
+            "quote": "Выпущен новый движок досок и задач. Он ускоряет открытие больших проектов, добавляет представление временной шкалы и позволяет одновременно редактировать задачу нескольким участникам.",
+            "path": "corpus/documents/releases/release_2_0.md"
+          },
+          {
+            "fact_id": "f2",
+            "step_index": 2,
+            "kind": "sql",
+            "metric": "tickets",
+            "period": "2026-01-17/2026-02-14",
+            "unit": "обращений",
+            "table_sources": [
+              "support_tickets"
+            ],
+            "row_index": 0,
+            "values": {
+              "period": "2026-01-17/2026-02-14",
+              "ticket_count": 206
+            }
+          },
+          {
+            "fact_id": "f3",
+            "step_index": 2,
+            "kind": "sql",
+            "metric": "tickets",
+            "period": "2026-02-15/2026-03-15",
+            "unit": "обращений",
+            "table_sources": [
+              "support_tickets"
+            ],
+            "row_index": 1,
+            "values": {
+              "period": "2026-02-15/2026-03-15",
+              "ticket_count": 891
+            }
+          }
+        ],
+        "duration_ms": 2887.554,
+        "state": {
+          "before": null,
+          "after": null,
+          "user_corrected": false
+        },
+        "step_budget": 6,
+        "model_calls": 1,
+        "model_cost_usd": 0.00177,
+        "trace_id": "8af54b18d988e77503cbadf091b80701"
+      }
+    },
+    {
+      "question": "После обновления 2.0 в поддержку стали писать чаще?",
+      "expected_answer": {
+        "release_date": "2026-02-15",
+        "before": 206,
+        "after": 891
+      },
+      "expected_windows": [
+        {
+          "start": "2026-01-17",
+          "end": "2026-02-14"
+        },
+        {
+          "start": "2026-02-15",
+          "end": "2026-03-15"
+        }
+      ],
+      "passed": true,
+      "output": {
+        "status": "answer",
+        "text": "Релиз опубликован 2026-02-15. 2026-01-17/2026-02-14 — 206 обращений, 2026-02-15/2026-03-15 — 891. Абсолютное изменение на +685 обращений. Изменение числа обращений: +332,52%. Источник количества — support_tickets. [release_2_0, Основные изменения], версия 2.0. «Выпущен новый движок досок и задач. Он ускоряет открытие больших проектов, добавляет представление временной шкалы и позволяет одновременно редактировать задачу нескольким участникам.» Совпадение по времени не доказывает причинность.",
+        "reason": null,
+        "answer": {
+          "before": 206,
+          "after": 891,
+          "change_absolute": 685,
+          "change_percent": 332.52,
+          "release_date": "2026-02-15"
+        },
+        "steps": [
+          {
+            "step_index": 0,
+            "step": "route_llm",
+            "input": {
+              "model_requested": "gpt-6.2-sol",
+              "prompt_file": "kt3/prompts/llm_router_v2.txt",
+              "prompt_version": "llm_router_v2",
+              "prompt_sha256": "33154f9b750997422db371905a2624d9a7944d5257763cb6d35c826c72c22f06",
+              "langfuse_prompt_name": null,
+              "langfuse_prompt_version": null,
+              "api": "OpenAI Responses API",
+              "sdk_version": "2.14.0",
+              "reasoning_effort": "low",
+              "max_output_tokens": 800,
+              "temperature": null,
+              "seed": null,
+              "timeout_seconds": 30.0,
+              "max_retries": 0,
+              "pricing_snapshot_date": "2026-11-23",
+              "pricing_usd_per_million_tokens": {
+                "input": 2.0,
+                "cached_input": 0.1,
+                "output": 10.0
+              },
+              "reference_time": "2026-10-01T12:00:00+03:00",
+              "task": null
+            },
+            "model_actual": "gpt-6.2-sol",
+            "response_id": "resp_035a776c165a752c016b1e7b66352087d28ad1b03ba730864e",
+            "result": {
+              "action": "release_tickets",
+              "period": null,
+              "plan": null,
+              "release_version": "2.0",
+              "comparison_days": null
+            },
+            "duration_ms": 1222.947,
+            "usage": {
+              "input_tokens": 693,
+              "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {
+                  "ttl_12h_tokens": 0,
+                  "ttl_30m_tokens": 0
+                }
+              },
+              "output_tokens": 48,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 741
+            },
+            "model_cost_usd": 0.001866
+          },
+          {
+            "step_index": 1,
+            "step": "retrieve_documents",
+            "input": {
+              "query": "После обновления 2.0 в поддержку стали писать чаще?",
+              "kind": "release_note",
+              "as_of": "2026-10-01",
+              "version": "2.0"
+            },
+            "result": {
+              "ranked_doc_ids": [
+                "release_2_0"
+              ],
+              "documents": [
+                {
+                  "doc_id": "release_2_0",
+                  "version": "2.0",
+                  "published_at": "2026-02-15"
+                }
+              ]
+            },
+            "duration_ms": 0.315
+          },
+          {
+            "step_index": 2,
+            "step": "sql",
+            "input": {
+              "template": "tickets",
+              "period": "29 days before/29 days after 2026-02-15",
+              "windows": [
+                {
+                  "start": "2026-01-17",
+                  "end": "2026-02-14"
+                },
+                {
+                  "start": "2026-02-15",
+                  "end": "2026-03-15"
+                }
+              ]
+            },
+            "result": {
+              "template": "tickets",
+              "period": "29 days before/29 days after 2026-02-15",
+              "rows": [
+                {
+                  "period": "2026-01-17/2026-02-14",
+                  "ticket_count": 206
+                },
+                {
+                  "period": "2026-02-15/2026-03-15",
+                  "ticket_count": 891
+                }
+              ],
+              "sources": [
+                "support_tickets"
+              ]
+            },
+            "duration_ms": 0.969
+          }
+        ],
+        "facts": [
+          {
+            "fact_id": "f1",
+            "step_index": 1,
+            "kind": "document",
+            "doc_id": "release_2_0",
+            "version": "2.0",
+            "section": "Основные изменения",
+            "quote": "Выпущен новый движок досок и задач. Он ускоряет открытие больших проектов, добавляет представление временной шкалы и позволяет одновременно редактировать задачу нескольким участникам.",
+            "path": "corpus/documents/releases/release_2_0.md"
+          },
+          {
+            "fact_id": "f2",
+            "step_index": 2,
+            "kind": "sql",
+            "metric": "tickets",
+            "period": "2026-01-17/2026-02-14",
+            "unit": "обращений",
+            "table_sources": [
+              "support_tickets"
+            ],
+            "row_index": 0,
+            "values": {
+              "period": "2026-01-17/2026-02-14",
+              "ticket_count": 206
+            }
+          },
+          {
+            "fact_id": "f3",
+            "step_index": 2,
+            "kind": "sql",
+            "metric": "tickets",
+            "period": "2026-02-15/2026-03-15",
+            "unit": "обращений",
+            "table_sources": [
+              "support_tickets"
+            ],
+            "row_index": 1,
+            "values": {
+              "period": "2026-02-15/2026-03-15",
+              "ticket_count": 891
+            }
+          }
+        ],
+        "duration_ms": 1224.802,
+        "state": {
+          "before": null,
+          "after": null,
+          "user_corrected": false
+        },
+        "step_budget": 6,
+        "model_calls": 1,
+        "model_cost_usd": 0.001866,
+        "trace_id": "dfbe37f9cf1242432a456e7b53e26fb1"
+      }
+    }
+  ]
+}

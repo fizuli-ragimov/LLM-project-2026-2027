@@ -3,6 +3,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections import Counter, deque
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from time import perf_counter
@@ -65,14 +66,22 @@ def parse_period(question: str, as_of: date) -> tuple[str, dict] | None:
     return None
 
 
+@dataclass(frozen=True)
+class RevenueTask:
+    period: str | None
+    plan: str | None
+
+
 @dataclass
 class Session:
     updated_at: datetime | None = None
     history: deque = field(default_factory=lambda: deque(maxlen=MAX_HISTORY))
+    revenue_task: RevenueTask | None = None
 
     def expire(self, at: datetime) -> None:
         if self.updated_at is not None and (at < self.updated_at or at - self.updated_at >= SESSION_TTL):
             self.history.clear()
+            self.revenue_task = None
 
     def turn(self, question: str, at: datetime) -> tuple[str, bool]:
         self.expire(at)
@@ -88,7 +97,7 @@ class Session:
 
 
 class Execution:
-    def __init__(self, corpus: Corpus, limit: int, fault: dict[str, int]):
+    def __init__(self, corpus: Corpus, limit: int, fault: dict[str, int], *, tracer=None):
         self.corpus = corpus
         self.limit = limit
         self.fault = fault
@@ -96,6 +105,7 @@ class Execution:
         self.steps = []
         self.facts = []
         self.counts = Counter()
+        self.tracer = tracer
 
     def call(self, kind: str, inputs: dict, run, serialize):
         if len(self.steps) >= self.limit or perf_counter() >= self.deadline:
@@ -105,18 +115,28 @@ class Execution:
         self.counts[kind] += 1
         start = perf_counter()
         event = {"step_index": len(self.steps), "step": kind, "input": inputs}
-        try:
-            if self.counts[kind] <= self.fault.get(kind, 0):
-                raise ToolError("timeout", "Воспроизведён таймаут инструмента в сценарии.")
-            value = run()
-            event["result"] = serialize(value)
-            return value
-        except ToolError as error:
-            event["error"] = {"code": error.code, "message": str(error)}
-            raise
-        finally:
-            event["duration_ms"] = round((perf_counter() - start) * 1000, 3)
-            self.steps.append(event)
+        observation = self.tracer.start_as_current_observation(
+            name=kind, as_type="tool", input=inputs,
+        ) if self.tracer is not None else nullcontext()
+        with observation as span:
+            try:
+                if self.counts[kind] <= self.fault.get(kind, 0):
+                    raise ToolError("timeout", "Воспроизведён таймаут инструмента в сценарии.")
+                value = run()
+                event["result"] = serialize(value)
+                if span is not None:
+                    span.update(output=event["result"])
+                return value
+            except ToolError as error:
+                event["error"] = {"code": error.code, "message": str(error)}
+                if span is not None:
+                    span.update(level="ERROR", status_message=error.code, output={"error": event["error"]})
+                raise
+            finally:
+                event["duration_ms"] = round((perf_counter() - start) * 1000, 3)
+                self.steps.append(event)
+                if span is not None:
+                    span.update(metadata={"step_index": event["step_index"], "duration_ms": event["duration_ms"]})
 
     def sql(self, template: str, period: str, windows: list[dict], shape=lambda rows: rows[0]):
         inputs = {"template": template, "period": period, "windows": windows}
@@ -128,7 +148,14 @@ class Execution:
     def search(self, question: str, **filters):
         inputs = {"query": question, **filters}
         return self.call("retrieve_documents", inputs, lambda: self.corpus.search(question, **filters),
-                         lambda docs: {"ranked_doc_ids": [d["metadata"]["doc_id"] for d in docs]})
+                         lambda docs: {
+                             "ranked_doc_ids": [d["metadata"]["doc_id"] for d in docs],
+                             "documents": [
+                                 {key: doc["metadata"][key] for key in ("doc_id", "version", "published_at")
+                                  if key in doc["metadata"]}
+                                 for doc in docs
+                             ],
+                         })
 
     def calc(self, operation: str, rows: list[dict]):
         return self.call("calculate", {"operation": operation, "inputs": rows},
@@ -220,19 +247,27 @@ def ticket_release(state: Execution, question: str, as_of: date) -> dict:
     version = re.search(r"\b\d+\.\d+(?:\.\d+)?\b", question)
     if version is None:
         return response("clarify", "Уточните версию релиза и окно сравнения.", reason="missing_release")
-    docs = search_with_retry(state, question, kind="release_note", as_of=as_of.isoformat(), version=version[0])
+    requested_days = re.search(r"(?<!\d)(\d{1,3})\s+дн", question)
+    return compare_release_tickets(
+        state, question, as_of, version=version[0],
+        comparison_days=int(requested_days[1]) if requested_days else None,
+    )
+
+
+def compare_release_tickets(state: Execution, question: str, as_of: date, *,
+                            version: str, comparison_days: int | None = None) -> dict:
+    days = 29 if comparison_days is None else comparison_days
+    if not 1 <= days <= 180:
+        return response("clarify", "Укажите окно сравнения от 1 до 180 дней.", reason="invalid_window")
+    docs = search_with_retry(state, question, kind="release_note", as_of=as_of.isoformat(), version=version)
     if not docs:
         return response("refuse", "Описание указанного релиза отсутствует.", reason="missing_document")
     reference = cite(state, docs[0])
     event_day = date.fromisoformat(docs[0]["metadata"]["published_at"])
-    requested_days = re.search(r"(?<!\d)(\d{1,3})\s+дн", question)
-    days = int(requested_days[1]) if requested_days else 29
-    if not 1 <= days <= 180:
-        return response("clarify", "Укажите окно сравнения от 1 до 180 дней.", reason="invalid_window")
     windows = [date_window(event_day - timedelta(days=days), event_day - timedelta(days=1)),
                date_window(event_day, event_day + timedelta(days=days - 1))]
     labels = tuple(f"{w['start']}/{w['end']}" for w in windows)
-    period = (f"{days} days before/after {event_day}" if requested_days else
+    period = (f"{days} days before/after {event_day}" if comparison_days is not None else
               f"{days} days before/{days} days after {event_day}")
     try:
         rows, delta = compare(state, "tickets", labels, windows, "ticket_count", trace_period=period)
@@ -240,10 +275,20 @@ def ticket_release(state: Execution, question: str, as_of: date) -> dict:
         return response("partial_answer", f"Релиз опубликован {event_day}. {reference} Сравнение обращений недоступно.",
                         reason=error.code, answer={"release_date": event_day.isoformat()})
     before, after = (row["ticket_count"] for row in rows)
+    difference = after - before
+    if delta is None:
+        change = "Процентное изменение не определено: до релиза обращений не было."
+    else:
+        percent = f"{delta:+.2f}".replace(".", ",") if delta else "0,00"
+        change = f"Изменение числа обращений: {percent}%."
     return response(
-        "answer", f"{labels[0]} — {before} обращений, {labels[1]} — {after}. "
-        f"Источник количества — support_tickets. {reference} Совпадение по времени не доказывает причинность.",
-        answer={"before": before, "after": after, "change_percent": delta, "release_date": event_day.isoformat()},
+        "answer", f"Релиз опубликован {event_day}. "
+        f"{labels[0]} — {before} обращений, {labels[1]} — {after}. "
+        f"Абсолютное изменение на {difference:+d} обращений. {change} "
+        f"Источник количества — support_tickets. {reference} "
+        "Совпадение по времени не доказывает причинность.",
+        answer={"before": before, "after": after, "change_absolute": difference,
+                "change_percent": delta, "release_date": event_day.isoformat()},
     )
 
 

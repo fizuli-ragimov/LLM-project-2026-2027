@@ -1,0 +1,409 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "question": "Какая выручка по тарифу Pro за август 2026 года?",
+      "expected_task": {
+        "metric": "revenue",
+        "period": "2026-08",
+        "plan": "pro"
+      },
+      "expected_amount": 28277350.0,
+      "passed": true,
+      "output": {
+        "status": "answer",
+        "text": "Тариф Pro. 2026-08. 28277350.0 ₽. Источники: subscriptions, payments.",
+        "reason": null,
+        "answer": 28277350.0,
+        "steps": [
+          {
+            "step_index": 0,
+            "step": "route_llm",
+            "input": {
+              "model_requested": "gpt-6.2-sol",
+              "prompt_file": "kt3/prompts/llm_router_v1.txt",
+              "prompt_version": "llm_router_v1",
+              "prompt_sha256": "3e155f6a1e1e82cde21e376f6e97af10b7da1da9059aaf015c0758dcc0afa1dd",
+              "langfuse_prompt_name": null,
+              "langfuse_prompt_version": null,
+              "api": "OpenAI Responses API",
+              "sdk_version": "2.14.0",
+              "reasoning_effort": "low",
+              "max_output_tokens": 800,
+              "temperature": null,
+              "seed": null,
+              "timeout_seconds": 30.0,
+              "max_retries": 0,
+              "pricing_snapshot_date": "2026-11-23",
+              "pricing_usd_per_million_tokens": {
+                "input": 2.0,
+                "cached_input": 0.1,
+                "output": 10.0
+              },
+              "reference_time": "2026-10-01T12:00:00+03:00",
+              "task": null
+            },
+            "model_actual": "gpt-6.2-sol",
+            "response_id": "resp_00d99baa247365df016b1e5de1527c87d28a8b0f242c103319",
+            "result": {
+              "action": "monthly_revenue",
+              "period": "2026-08",
+              "plan": "pro"
+            },
+            "duration_ms": 3506.578,
+            "usage": {
+              "input_tokens": 516,
+              "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {
+                  "ttl_12h_tokens": 0,
+                  "ttl_30m_tokens": 0
+                }
+              },
+              "output_tokens": 26,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 542
+            },
+            "model_cost_usd": 0.001292
+          },
+          {
+            "step_index": 1,
+            "step": "sql",
+            "input": {
+              "template": "revenue",
+              "period": "2026-08",
+              "windows": [
+                {
+                  "start": "2026-08-01",
+                  "end": "2026-08-31",
+                  "plan": "pro"
+                }
+              ]
+            },
+            "result": {
+              "template": "revenue",
+              "period": "2026-08",
+              "rows": [
+                {
+                  "value": 28277350.0
+                }
+              ],
+              "sources": [
+                "subscriptions",
+                "payments"
+              ]
+            },
+            "duration_ms": 28.444
+          }
+        ],
+        "facts": [
+          {
+            "fact_id": "f1",
+            "step_index": 1,
+            "kind": "sql",
+            "metric": "revenue",
+            "period": "2026-08",
+            "unit": "₽",
+            "table_sources": [
+              "subscriptions",
+              "payments"
+            ],
+            "row_index": 0,
+            "values": {
+              "value": 28277350.0
+            }
+          }
+        ],
+        "duration_ms": 3535.652,
+        "state": {
+          "before": null,
+          "after": {
+            "metric": "revenue",
+            "period": "2026-08",
+            "plan": "pro"
+          },
+          "user_corrected": false
+        },
+        "step_budget": 6,
+        "model_calls": 1,
+        "model_cost_usd": 0.001292,
+        "trace_id": "116b034f3337f15d713ed57b6bd8a512"
+      }
+    },
+    {
+      "question": "Сколько мы заработали на Pro в августе 2026 года?",
+      "expected_task": {
+        "metric": "revenue",
+        "period": "2026-08",
+        "plan": "pro"
+      },
+      "expected_amount": 28277350.0,
+      "passed": true,
+      "output": {
+        "status": "answer",
+        "text": "Тариф Pro. 2026-08. 28277350.0 ₽. Источники: subscriptions, payments.",
+        "reason": null,
+        "answer": 28277350.0,
+        "steps": [
+          {
+            "step_index": 0,
+            "step": "route_llm",
+            "input": {
+              "model_requested": "gpt-6.2-sol",
+              "prompt_file": "kt3/prompts/llm_router_v1.txt",
+              "prompt_version": "llm_router_v1",
+              "prompt_sha256": "3e155f6a1e1e82cde21e376f6e97af10b7da1da9059aaf015c0758dcc0afa1dd",
+              "langfuse_prompt_name": null,
+              "langfuse_prompt_version": null,
+              "api": "OpenAI Responses API",
+              "sdk_version": "2.14.0",
+              "reasoning_effort": "low",
+              "max_output_tokens": 800,
+              "temperature": null,
+              "seed": null,
+              "timeout_seconds": 30.0,
+              "max_retries": 0,
+              "pricing_snapshot_date": "2026-11-23",
+              "pricing_usd_per_million_tokens": {
+                "input": 2.0,
+                "cached_input": 0.1,
+                "output": 10.0
+              },
+              "reference_time": "2026-10-01T12:00:00+03:00",
+              "task": null
+            },
+            "model_actual": "gpt-6.2-sol",
+            "response_id": "resp_0fd5307a108b8964016b1e5de3024487d29feb76c4281dd023",
+            "result": {
+              "action": "monthly_revenue",
+              "period": "2026-08",
+              "plan": "pro"
+            },
+            "duration_ms": 970.741,
+            "usage": {
+              "input_tokens": 515,
+              "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {
+                  "ttl_12h_tokens": 0,
+                  "ttl_30m_tokens": 0
+                }
+              },
+              "output_tokens": 26,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 541
+            },
+            "model_cost_usd": 0.00129
+          },
+          {
+            "step_index": 1,
+            "step": "sql",
+            "input": {
+              "template": "revenue",
+              "period": "2026-08",
+              "windows": [
+                {
+                  "start": "2026-08-01",
+                  "end": "2026-08-31",
+                  "plan": "pro"
+                }
+              ]
+            },
+            "result": {
+              "template": "revenue",
+              "period": "2026-08",
+              "rows": [
+                {
+                  "value": 28277350.0
+                }
+              ],
+              "sources": [
+                "subscriptions",
+                "payments"
+              ]
+            },
+            "duration_ms": 30.499
+          }
+        ],
+        "facts": [
+          {
+            "fact_id": "f1",
+            "step_index": 1,
+            "kind": "sql",
+            "metric": "revenue",
+            "period": "2026-08",
+            "unit": "₽",
+            "table_sources": [
+              "subscriptions",
+              "payments"
+            ],
+            "row_index": 0,
+            "values": {
+              "value": 28277350.0
+            }
+          }
+        ],
+        "duration_ms": 1001.736,
+        "state": {
+          "before": null,
+          "after": {
+            "metric": "revenue",
+            "period": "2026-08",
+            "plan": "pro"
+          },
+          "user_corrected": false
+        },
+        "step_budget": 6,
+        "model_calls": 1,
+        "model_cost_usd": 0.00129,
+        "trace_id": "e0e3001ce78cc1ab10049a991266b2e3"
+      }
+    },
+    {
+      "question": "А за сентябрь?",
+      "expected_task": {
+        "metric": "revenue",
+        "period": "2026-09",
+        "plan": "pro"
+      },
+      "expected_amount": 26985205.0,
+      "passed": true,
+      "output": {
+        "status": "answer",
+        "text": "Тариф Pro. 2026-09. 26985205.0 ₽. Источники: subscriptions, payments.",
+        "reason": null,
+        "answer": 26985205.0,
+        "steps": [
+          {
+            "step_index": 0,
+            "step": "route_llm",
+            "input": {
+              "model_requested": "gpt-6.2-sol",
+              "prompt_file": "kt3/prompts/llm_router_v1.txt",
+              "prompt_version": "llm_router_v1",
+              "prompt_sha256": "3e155f6a1e1e82cde21e376f6e97af10b7da1da9059aaf015c0758dcc0afa1dd",
+              "langfuse_prompt_name": null,
+              "langfuse_prompt_version": null,
+              "api": "OpenAI Responses API",
+              "sdk_version": "2.14.0",
+              "reasoning_effort": "low",
+              "max_output_tokens": 800,
+              "temperature": null,
+              "seed": null,
+              "timeout_seconds": 30.0,
+              "max_retries": 0,
+              "pricing_snapshot_date": "2026-11-23",
+              "pricing_usd_per_million_tokens": {
+                "input": 2.0,
+                "cached_input": 0.1,
+                "output": 10.0
+              },
+              "reference_time": "2026-10-01T12:00:00+03:00",
+              "task": {
+                "metric": "revenue",
+                "period": "2026-08",
+                "plan": "pro"
+              }
+            },
+            "model_actual": "gpt-6.2-sol",
+            "response_id": "resp_00dff4cd0f940dbe016b1e5de3fe8487d2a04f6ba8ca1407d9",
+            "result": {
+              "action": "update_period",
+              "period": "2026-09",
+              "plan": null
+            },
+            "duration_ms": 1009.593,
+            "usage": {
+              "input_tokens": 525,
+              "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {
+                  "ttl_12h_tokens": 0,
+                  "ttl_30m_tokens": 0
+                }
+              },
+              "output_tokens": 25,
+              "output_tokens_details": {
+                "reasoning_tokens": 0
+              },
+              "total_tokens": 550
+            },
+            "model_cost_usd": 0.0013
+          },
+          {
+            "step_index": 1,
+            "step": "sql",
+            "input": {
+              "template": "revenue",
+              "period": "2026-09",
+              "windows": [
+                {
+                  "start": "2026-09-01",
+                  "end": "2026-09-30",
+                  "plan": "pro"
+                }
+              ]
+            },
+            "result": {
+              "template": "revenue",
+              "period": "2026-09",
+              "rows": [
+                {
+                  "value": 26985205.0
+                }
+              ],
+              "sources": [
+                "subscriptions",
+                "payments"
+              ]
+            },
+            "duration_ms": 28.032
+          }
+        ],
+        "facts": [
+          {
+            "fact_id": "f1",
+            "step_index": 1,
+            "kind": "sql",
+            "metric": "revenue",
+            "period": "2026-09",
+            "unit": "₽",
+            "table_sources": [
+              "subscriptions",
+              "payments"
+            ],
+            "row_index": 0,
+            "values": {
+              "value": 26985205.0
+            }
+          }
+        ],
+        "duration_ms": 1038.034,
+        "state": {
+          "before": {
+            "metric": "revenue",
+            "period": "2026-08",
+            "plan": "pro"
+          },
+          "after": {
+            "metric": "revenue",
+            "period": "2026-09",
+            "plan": "pro"
+          },
+          "user_corrected": true
+        },
+        "step_budget": 6,
+        "model_calls": 1,
+        "model_cost_usd": 0.0013,
+        "trace_id": "bfd1cc67b414b1d04518bfd4a349a3f2"
+      }
+    }
+  ]
+}
