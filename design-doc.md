@@ -1041,7 +1041,7 @@ uv run --locked python -B -m kt3.run --repeats 3 --output kt4-final-local.json -
 
 ## 14. Приложения
 
-[Харнесс](kt3/run.py), [сценарии](kt3/scenarios.json), [отчёт КТ3](kt3/results.json), [итоговый отчёт КТ4](kt4-merged-full-eval.json), [LLM baseline](kt3/llm_baseline.py), [промпт](kt3/prompts/llm_baseline_v1.txt), [зависимости](requirements.txt), [инструкция запуска](README.md), [ADR-001](adr/001-fixed-workflows.md) и [ADR-002](adr/002-observability-and-replay.md).
+[Харнесс](kt3/run.py), [сценарии](kt3/scenarios.json), [отчёт КТ3](kt3/results.json), [итоговый отчёт КТ4](kt4-merged-full-eval.json), [LLM baseline](kt3/llm_baseline.py), [промпт](kt3/prompts/llm_baseline_v1.txt), [зависимости](requirements.txt), [описание проекта](README.md), [ADR-001](adr/001-fixed-workflows.md) и [ADR-002](adr/002-observability-and-replay.md).
 
 ## История изменений
 
