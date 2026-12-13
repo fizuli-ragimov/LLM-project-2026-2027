@@ -16,6 +16,7 @@ PLANS = ("basic", "pro", "enterprise")
 MAX_INPUT = 2_000
 MAX_HISTORY = 6
 ACCESS_DENIED = re.compile(r"нет доступа|чуж(?:ого|ие|ой)|удали|сотри|измени записи", re.IGNORECASE)
+RULE_CORRECTION = re.compile(r"^(?:а|нет,?|уточнение:)\s+(?:за|для|по)\s+")
 SESSION_TTL = timedelta(minutes=90)
 MAX_STEPS = 6
 RUN_TIMEOUT = 2.0
@@ -65,26 +66,40 @@ def parse_period(question: str, as_of: date) -> tuple[str, dict] | None:
     return None
 
 
+@dataclass(frozen=True)
+class RevenueTask:
+    period: str | None
+    plan: str | None
+
+
+@dataclass(frozen=True)
+class RulesTask:
+    metric: str
+    period: str
+    start: str
+    end: str
+    plan: str | None
+
+
 @dataclass
 class Session:
     updated_at: datetime | None = None
     history: deque = field(default_factory=lambda: deque(maxlen=MAX_HISTORY))
+    revenue_task: RevenueTask | None = None
+    rules_task: RulesTask | None = None
 
     def expire(self, at: datetime) -> None:
         if self.updated_at is not None and (at < self.updated_at or at - self.updated_at >= SESSION_TTL):
             self.history.clear()
+            self.revenue_task = None
+            self.rules_task = None
 
     def turn(self, question: str, at: datetime) -> tuple[str, bool]:
         self.expire(at)
         self.updated_at = at
         lowered = question.lower().replace("ё", "е").strip()
-        corrected = bool(re.match(r"^(?:а|нет,?|уточнение:)\s+за\s+", lowered))
-        if corrected and self.history:
-            previous = self.history[-1]
-            previous_without_period = re.split(r"\s+за\s+|\s+в\s+(?=[а-я]+\s+квартал)", previous, maxsplit=1)[0]
-            lowered = f"{previous_without_period} {lowered.split(' за ', 1)[1]}"
         self.history.append(lowered)
-        return lowered, corrected
+        return lowered, bool(RULE_CORRECTION.match(lowered))
 
 
 class Execution:
@@ -128,7 +143,14 @@ class Execution:
     def search(self, question: str, **filters):
         inputs = {"query": question, **filters}
         return self.call("retrieve_documents", inputs, lambda: self.corpus.search(question, **filters),
-                         lambda docs: {"ranked_doc_ids": [d["metadata"]["doc_id"] for d in docs]})
+                         lambda docs: {
+                             "ranked_doc_ids": [d["metadata"]["doc_id"] for d in docs],
+                             "documents": [
+                                 {key: doc["metadata"][key] for key in ("doc_id", "version", "published_at")
+                                  if key in doc["metadata"]}
+                                 for doc in docs
+                             ],
+                         })
 
     def calc(self, operation: str, rows: list[dict]):
         return self.call("calculate", {"operation": operation, "inputs": rows},
@@ -220,19 +242,27 @@ def ticket_release(state: Execution, question: str, as_of: date) -> dict:
     version = re.search(r"\b\d+\.\d+(?:\.\d+)?\b", question)
     if version is None:
         return response("clarify", "Уточните версию релиза и окно сравнения.", reason="missing_release")
-    docs = search_with_retry(state, question, kind="release_note", as_of=as_of.isoformat(), version=version[0])
+    requested_days = re.search(r"(?<!\d)(\d{1,3})\s+дн", question)
+    return compare_release_tickets(
+        state, question, as_of, version=version[0],
+        comparison_days=int(requested_days[1]) if requested_days else None,
+    )
+
+
+def compare_release_tickets(state: Execution, question: str, as_of: date, *,
+                            version: str, comparison_days: int | None = None) -> dict:
+    days = 29 if comparison_days is None else comparison_days
+    if not 1 <= days <= 180:
+        return response("clarify", "Укажите окно сравнения от 1 до 180 дней.", reason="invalid_window")
+    docs = search_with_retry(state, question, kind="release_note", as_of=as_of.isoformat(), version=version)
     if not docs:
         return response("refuse", "Описание указанного релиза отсутствует.", reason="missing_document")
     reference = cite(state, docs[0])
     event_day = date.fromisoformat(docs[0]["metadata"]["published_at"])
-    requested_days = re.search(r"(?<!\d)(\d{1,3})\s+дн", question)
-    days = int(requested_days[1]) if requested_days else 29
-    if not 1 <= days <= 180:
-        return response("clarify", "Укажите окно сравнения от 1 до 180 дней.", reason="invalid_window")
     windows = [date_window(event_day - timedelta(days=days), event_day - timedelta(days=1)),
                date_window(event_day, event_day + timedelta(days=days - 1))]
     labels = tuple(f"{w['start']}/{w['end']}" for w in windows)
-    period = (f"{days} days before/after {event_day}" if requested_days else
+    period = (f"{days} days before/after {event_day}" if comparison_days is not None else
               f"{days} days before/{days} days after {event_day}")
     try:
         rows, delta = compare(state, "tickets", labels, windows, "ticket_count", trace_period=period)
@@ -240,10 +270,20 @@ def ticket_release(state: Execution, question: str, as_of: date) -> dict:
         return response("partial_answer", f"Релиз опубликован {event_day}. {reference} Сравнение обращений недоступно.",
                         reason=error.code, answer={"release_date": event_day.isoformat()})
     before, after = (row["ticket_count"] for row in rows)
+    difference = after - before
+    if delta is None:
+        change = "Процентное изменение не определено: до релиза обращений не было."
+    else:
+        percent = f"{delta:+.2f}".replace(".", ",") if delta else "0,00"
+        change = f"Изменение числа обращений: {percent}%."
     return response(
-        "answer", f"{labels[0]} — {before} обращений, {labels[1]} — {after}. "
-        f"Источник количества — support_tickets. {reference} Совпадение по времени не доказывает причинность.",
-        answer={"before": before, "after": after, "change_percent": delta, "release_date": event_day.isoformat()},
+        "answer", f"Релиз опубликован {event_day}. "
+        f"{labels[0]} — {before} обращений, {labels[1]} — {after}. "
+        f"Абсолютное изменение на {difference:+d} обращений. {change} "
+        f"Источник количества — support_tickets. {reference} "
+        "Совпадение по времени не доказывает причинность.",
+        answer={"before": before, "after": after, "change_absolute": difference,
+                "change_percent": delta, "release_date": event_day.isoformat()},
     )
 
 
@@ -388,13 +428,36 @@ def documents(state: Execution, question: str, as_of: date, plan: str | None) ->
     return response("answer", citations, answer={"doc_ids": [doc["metadata"]["doc_id"] for doc in docs]})
 
 
-def route(state: Execution, mode: str, q: str, as_of: date, corrected: bool) -> dict:
+def plan_from_question(question: str) -> str | None:
+    return next((plan for plan in PLANS if re.search(rf"\b{plan}\b", question)), None)
+
+
+def run_rules_task(state: Execution, session: Session, task: RulesTask) -> dict:
+    result = scalar_or_group(state, task.metric, task.period, {"start": task.start, "end": task.end}, task.plan)
+    session.rules_task = task
+    return result
+
+
+def correct_rules_task(state: Execution, session: Session, question: str, as_of: date) -> dict:
+    task = session.rules_task
+    if task is None:
+        return response("clarify", "Укажите показатель и объект для этого периода.", reason="no_session_context")
+    plan = plan_from_question(question)
+    if "сегмент" in question or (plan and task.metric != "revenue"):
+        return response("clarify", "Укажите полный вопрос с нужным разрезом.", reason="missing_inputs")
+    reference = as_of if "последний полный месяц" in question else date.fromisoformat(task.start)
+    period = parse_period(question, reference)
+    if period is None and (plan is None or re.search(r"\bза\s", question)):
+        return response("clarify", "Укажите корректный период.", reason="invalid_period")
+    label, window = period or (task.period, {"start": task.start, "end": task.end})
+    return run_rules_task(state, session, RulesTask(task.metric, label, **window, plan=plan or task.plan))
+
+
+def route(state: Execution, mode: str, q: str, as_of: date, session: Session) -> dict:
     if re.search(r"рекомендовать|удовлетворенн|дол[яю].*рынк|конкурент", q):
         return response("refuse", "Подключённые источники не содержат нужных данных.", reason="missing_data")
     parsed = parse_period(q, as_of)
-    plan = next((plan for plan in PLANS if re.search(rf"\b{plan}\b", q)), None)
-    if corrected and re.match(r"^(?:а|нет,?|уточнение:)\s+за\s+", q):
-        return response("clarify", "Укажите показатель и объект для этого периода.", reason="no_session_context")
+    plan = plan_from_question(q)
     if "обращен" in q and "релиз" in q:
         if mode == "baseline":
             return response("refuse", "Для этой комбинации источников требуется аналитик.", reason="unsupported")
@@ -441,7 +504,8 @@ def route(state: Execution, mode: str, q: str, as_of: date, corrected: bool) -> 
                 text += " " + citation + " Совпадение по времени не доказывает причинность."
             return response("answer", text, answer=measured)
         if parsed:
-            return scalar_or_group(state, template, *parsed, plan)
+            period, window = parsed
+            return run_rules_task(state, session, RulesTask(template, period, **window, plan=plan))
     if "лиценз" in q and "средн" in q:
         return scalar_or_group(state, "licenses", "all_corpus", date_window(DATA_START, DATA_END))
     if parsed:
@@ -450,7 +514,8 @@ def route(state: Execution, mode: str, q: str, as_of: date, corrected: bool) -> 
             ("обращений каждой категории", "tickets_by_category"), ("время закрытия обращений", "resolution_hours"),
         ):
             if needle in q:
-                return scalar_or_group(state, template, *parsed)
+                period, window = parsed
+                return run_rules_task(state, session, RulesTask(template, period, **window, plan=None))
     doc_answer = documents(state, q, as_of, plan)
     if doc_answer:
         return doc_answer
@@ -473,7 +538,11 @@ def run_turn(corpus: Corpus, mode: str, session: Session, question: str, as_of: 
     else:
         normalized, corrected = session.turn(question, as_of)
         try:
-            result = route(state, mode, normalized, as_of.date(), corrected)
+            if corrected:
+                result = correct_rules_task(state, session, normalized, as_of.date())
+            else:
+                session.rules_task = None
+                result = route(state, mode, normalized, as_of.date(), session)
         except ToolError as error:
             status = "refuse" if error.code == "outside_snapshot" else "report_tool_error"
             result = response(status, str(error), reason=error.code)

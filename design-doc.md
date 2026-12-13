@@ -1,5 +1,7 @@
 # Design doc: LLM-система для аналитики по структурированным и неструктурированным корпоративным данным
 
+[Ответ на ревью КТ3 и протокол повторной оценки](docs/kt3-review.md).
+
 Основан на шаблоне команды [Reliable ML](https://github.com/IrinaGoloshchapova/ml_system_design_doc_ru/blob/main/ML_System_Design_Doc_Template.md) и на [design doc курса «Современные методы NLP»](https://github.com/xufana/modern_nlp_llm/blob/main/hw/hw_01.md).
 
 | Поле | Значение |

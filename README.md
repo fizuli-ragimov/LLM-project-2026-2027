@@ -7,16 +7,19 @@
 
 ## Локальный прогон КТ3
 
-Нужен Python 3.10 или новее. Зависимости устанавливаются из корня репозитория:
+[Ответ на ревью КТ3](docs/kt3-review.md) содержит результаты локальных проверок и команды для сравнения маршрутизаторов и оценки закрытой части.
+
+Нужны Python 3.10 или новее и [uv](https://docs.astral.sh/uv/getting-started/installation/). Зависимости устанавливаются из зафиксированного `uv.lock`:
 
 ```powershell
-python -m pip install -r requirements.txt
+uv sync --locked
+uv run --locked python -B -m unittest discover -s tests -v
 ```
 
 ### Бесплатный локальный прогон
 
 ```powershell
-python -B -X utf8 -m kt3.run --output kt3/results_local.json
+uv run --locked python -B -X utf8 -m kt3.run --output kt3/results_local.json
 ```
 
 Команда трижды запускает детерминированный baseline и многошаговую систему на 45 видимых вопросах, проверяет шесть сценариев и записывает метрики вместе с трассами. Прогон работает на синтетическом корпусе без внешних сервисов. Отдельное имя `results_local.json` не позволяет случайно перезаписать итоговый отчёт КТ3.
@@ -24,7 +27,7 @@ python -B -X utf8 -m kt3.run --output kt3/results_local.json
 Согласованность замороженного набора проверяется командой:
 
 ```powershell
-python -B -X utf8 eval/validate_eval.py
+uv run --locked python -B -X utf8 eval/validate_eval.py
 ```
 
 ### Полный прогон с LLM baseline
@@ -40,7 +43,7 @@ Remove-Variable secureOpenAIKey
 Полный прогон выполняется командой:
 
 ```powershell
-python -B -X utf8 -m kt3.run `
+uv run --locked python -B -X utf8 -m kt3.run `
   --output kt3/results.json `
   --repeats 3 `
   --include-llm `

@@ -43,9 +43,11 @@ def as_dict(value) -> dict:
     return {}
 
 
-def estimate_cost_usd(usage: dict) -> float:
-    input_tokens = int(usage.get("input_tokens") or 0)
-    output_tokens = int(usage.get("output_tokens") or 0)
+def estimate_cost_usd(usage: dict) -> float | None:
+    input_tokens = usage.get("input_tokens")
+    output_tokens = usage.get("output_tokens")
+    if input_tokens is None or output_tokens is None:
+        return None
     input_details = usage.get("input_tokens_details") or {}
     cached_tokens = min(input_tokens, int(input_details.get("cached_tokens") or 0))
     regular_tokens = input_tokens - cached_tokens
@@ -61,6 +63,18 @@ def simple_result(status: str, text: str, reason: str) -> dict:
     return {"status": status, "text": text, "reason": reason, "answer": None}
 
 
+def openai_client_from_environment():
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError("OPENAI_API_KEY is not set.")
+    try:
+        import openai
+    except ImportError as error:
+        raise ValueError("Install dependencies from requirements.txt before the LLM run.") from error
+    client = openai.OpenAI(api_key=api_key, timeout=REQUEST_TIMEOUT_SECONDS, max_retries=0)
+    return client, openai.__version__
+
+
 @dataclass
 class LLMBaselineRunner:
     client: object
@@ -70,18 +84,10 @@ class LLMBaselineRunner:
 
     @classmethod
     def from_environment(cls) -> "LLMBaselineRunner":
-        api_key = os.environ.get("OPENAI_API_KEY")
-        if not api_key:
-            raise ValueError("OPENAI_API_KEY is not set.")
-        try:
-            import openai
-            from openai import OpenAI
-        except ImportError as error:
-            raise ValueError("Install dependencies from requirements.txt before the LLM run.") from error
-        client = OpenAI(api_key=api_key, timeout=REQUEST_TIMEOUT_SECONDS, max_retries=0)
+        client, sdk_version = openai_client_from_environment()
         return cls(
             client=client,
-            sdk_version=openai.__version__,
+            sdk_version=sdk_version,
             prompt=PROMPT_FILE.read_text(encoding="utf-8"),
         )
 
@@ -144,6 +150,7 @@ class LLMBaselineRunner:
                     "history_messages": len(previous_questions),
                 },
             }
+            usage = {}
             try:
                 model_calls = 1
                 response = self.client.responses.parse(
@@ -155,10 +162,10 @@ class LLMBaselineRunner:
                     text_format=BaselineReply,
                     store=False,
                 )
+                usage = as_dict(response.usage)
                 reply = response.output_parsed
                 if reply is None:
                     raise ValueError("The model returned no structured output.")
-                usage = as_dict(response.usage)
                 actual_model = getattr(response, "model", None)
                 event["result"] = {
                     "response_id": getattr(response, "id", None),
@@ -187,8 +194,8 @@ class LLMBaselineRunner:
                         "Вызов модели завершился ошибкой. Повторный вызов автоматически не выполнялся.",
                         "model_error",
                     ),
-                    "usage": {},
-                    "model_cost_usd": 0.0,
+                    "usage": usage,
+                    "model_cost_usd": estimate_cost_usd(usage),
                 }
             finally:
                 event["duration_ms"] = round((perf_counter() - call_started) * 1000, 3)

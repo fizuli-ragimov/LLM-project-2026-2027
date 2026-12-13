@@ -12,18 +12,25 @@ from datetime import datetime
 from pathlib import Path
 from time import perf_counter, process_time
 
+from numpy import percentile
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "eval"))
 
+from build_eval import GroundTruth
+from score_answers import SUPPORTED_PROFILES, score_answer, summarize_answers
 from score_steps import corpus_document_keys, score_trace
+from validate_eval import validate_record
 from kt3.engine import MAX_STEPS, Session, run_turn
 from kt3.tools import CORPUS, Corpus
 
 HERE = Path(__file__).resolve().parent
 VISIBLE_FILE = ROOT / "eval" / "visible.jsonl"
+ROUTER_PARAPHRASES_FILE = ROOT / "eval" / "router_paraphrases.json"
 REFERENCE_TIME = "2026-10-01T12:00:00+03:00"
 MODES = ("baseline", "system")
 LLM_MODE = "llm_baseline"
+ROUTER_MODE = "llm_router"
 
 
 def input_digest(paths: list[Path]) -> str:
@@ -37,15 +44,42 @@ def input_digest(paths: list[Path]) -> str:
     return digest.hexdigest()
 
 
+def load_holdout(path: Path, expected_sha256: str, visible: list[dict]) -> list[dict]:
+    content = path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != expected_sha256.lower():
+        raise ValueError("The holdout SHA-256 differs from the frozen fingerprint.")
+    records = [json.loads(line) for line in content.decode("utf-8-sig").splitlines() if line.strip()]
+    if len(records) != 15:
+        raise ValueError("Expected 15 holdout records.")
+    truth = GroundTruth()
+    ids = {record["id"] for record in visible}
+    questions = {" ".join(record["question"].casefold().split()) for record in visible}
+    for index, record in enumerate(records, start=1):
+        if validate_record(record, truth, split="holdout"):
+            raise ValueError(f"Holdout record {index} does not match the eval schema or corpus.")
+        if "score_profile" in record and record["score_profile"] not in SUPPORTED_PROFILES:
+            raise ValueError(f"Holdout record {index} has an unknown answer scoring profile.")
+        question = " ".join(record["question"].casefold().split())
+        if record["id"] in ids or question in questions:
+            raise ValueError(f"Holdout record {index} duplicates an ID or question.")
+        ids.add(record["id"])
+        questions.add(question)
+    return records
+
+
 def quantiles(milliseconds: list[float]) -> dict:
-    ordered = sorted(milliseconds)
-    return {f"p{p}_ms": ordered[math.ceil(len(ordered) * p / 100) - 1] for p in (50, 95)}
+    p50, p95 = percentile(milliseconds, [50, 95], method="inverted_cdf")
+    return {"p50_ms": float(p50), "p95_ms": float(p95)}
 
 
 def measure(corpus: Corpus, mode: str, session: Session, question: str, reference: str, rate: float,
-            *, llm_runner=None, **options) -> dict:
+            *, llm_runner=None, router=None, **options) -> dict:
     cpu_start = process_time()
-    if mode == LLM_MODE:
+    if mode == ROUTER_MODE:
+        if router is None:
+            raise ValueError("LLM router is required for llm_router mode.")
+        result = router.run(corpus, session, question, datetime.fromisoformat(reference), **options)
+    elif mode == LLM_MODE:
         if llm_runner is None:
             raise ValueError("LLM runner is required for llm_baseline mode.")
         result = llm_runner.run(session, question, datetime.fromisoformat(reference),
@@ -139,17 +173,23 @@ def summarize(entries: list[dict]) -> dict:
             matched, expected = sum(step["correct"] for step in steps), len(steps)
         totals[kind] = {"matched": matched, "expected": expected}
     counts = Counter(item["output"]["status"] for item in entries)
+    model_costs = [item["output"]["model_cost_usd"] for item in entries]
+    unknown_cost_count = model_costs.count(None)
     return {
         "runs": len(entries), "behavior_matches": sum(item["behavior_matches"] for item in entries),
         "outcomes": dict(counts), "tool_metrics": totals,
+        "answer_metrics": summarize_answers(entries),
         "latency": quantiles([item["output"]["duration_ms"] for item in entries]),
-        "model_cost_usd": sum(item["output"]["model_cost_usd"] for item in entries),
+        "model_cost_usd": None if unknown_cost_count else sum(model_costs),
+        "known_model_cost_usd": sum(cost for cost in model_costs if cost is not None),
+        "unknown_model_cost_count": unknown_cost_count,
         "cpu_seconds": sum(item["output"]["cpu_seconds"] for item in entries),
         "estimated_cpu_cost_usd": sum(item["output"]["estimated_cpu_cost_usd"] for item in entries),
     }
 
 
-def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate: float, *, llm_runner=None) -> dict:
+def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate: float, *,
+             llm_runner=None, router=None) -> dict:
     document_keys = corpus_document_keys()
     entries = []
     for repeat in range(1, repeats + 1):
@@ -157,7 +197,7 @@ def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate:
             # Only user input and time cross the runtime boundary.
             output = measure(
                 corpus, mode, Session(), record["question"], record["reference_time"], rate,
-                llm_runner=llm_runner,
+                llm_runner=llm_runner, router=router,
             )
             step_eval = score_trace(record, translate_for_eval(record, output), document_keys)
             entries.append({
@@ -166,6 +206,7 @@ def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate:
                 "expected_behavior": record["expected_behavior"],
                 "behavior_matches": output["status"] == record["expected_behavior"],
                 "output": output, "step_eval": step_eval,
+                "answer_eval": score_answer(record, output),
             })
     return {
         "summary": summarize(entries), "by_repeat": [
@@ -183,6 +224,19 @@ def main() -> int:
     parser.add_argument("--include-llm", action="store_true", help="Also run the paid OpenAI LLM baseline.")
     parser.add_argument("--llm-limit", type=int, help="Run the LLM baseline on the first N visible examples.")
     parser.add_argument("--llm-repeats", type=int, help="Repeat count for the LLM baseline. Defaults to --repeats.")
+    parser.add_argument("--include-llm-router", action="store_true",
+                        help="Also compare the rules with the paid LLM router.")
+    router_selection = parser.add_mutually_exclusive_group()
+    router_selection.add_argument("--router-case", action="append", metavar="ID",
+                                  help="Visible question ID. Repeat to select multiple questions.")
+    router_selection.add_argument("--router-paraphrases", action="store_true",
+                                  help="Compare on the versioned paraphrases of visible questions.")
+    router_selection.add_argument("--router-all-visible", action="store_true",
+                                  help="Compare on all 45 visible questions.")
+    parser.add_argument("--holdout", type=Path, help="Private JSONL with 15 frozen questions.")
+    parser.add_argument("--holdout-sha256", help="SHA-256 recorded when the private file was frozen.")
+    parser.add_argument("--holdout-review-output", type=Path,
+                        help="New local file outside the repository for private manual review.")
     args = parser.parse_args()
     if not 1 <= args.repeats <= 10 or not math.isfinite(args.cpu_hour_usd) or args.cpu_hour_usd < 0:
         parser.error("Expected 1-10 repeats and a finite nonnegative CPU-hour rate.")
@@ -193,13 +247,61 @@ def main() -> int:
     records = [json.loads(line) for line in VISIBLE_FILE.read_text(encoding="utf-8").splitlines()]
     if len(records) != 45 or {record["split"] for record in records} != {"visible"}:
         parser.error("Expected 45 visible records.")
+    if bool(args.holdout) != bool(args.holdout_sha256):
+        parser.error("Use --holdout and --holdout-sha256 together.")
+    if args.holdout_review_output is not None:
+        review_path = args.holdout_review_output.resolve()
+        if not args.holdout or review_path.is_relative_to(ROOT) or review_path == args.output.resolve():
+            parser.error("The holdout review needs a separate private file outside the repository.")
+        if review_path.exists() or not review_path.parent.is_dir():
+            parser.error("Use an existing private directory and a new holdout review filename.")
+    router_selection_requested = args.router_case or args.router_paraphrases or args.router_all_visible
+    if router_selection_requested and not args.include_llm_router:
+        parser.error("Use router selection options with --include-llm-router.")
+    if args.include_llm_router and not (router_selection_requested or args.holdout):
+        parser.error("Select visible questions, paraphrases, or provide a frozen holdout.")
+    holdout_records = []
+    if args.holdout:
+        if args.output.resolve() in {args.holdout.resolve(), (HERE / "results.json").resolve()}:
+            parser.error("Use a separate output file for holdout results.")
+        try:
+            holdout_records = load_holdout(args.holdout, args.holdout_sha256, records)
+        except (OSError, KeyError, TypeError, ValueError):
+            # Parsing errors can contain private case text.
+            parser.error("Holdout could not be validated. Check the frozen hash, schema, corpus and duplicates.")
+    router_records = []
+    router_eval_file = VISIBLE_FILE
+    if args.include_llm_router:
+        by_id = {record["id"]: record for record in records}
+        if args.router_paraphrases:
+            router_eval_file = ROUTER_PARAPHRASES_FILE
+            paraphrases = json.loads(router_eval_file.read_text(encoding="utf-8"))
+            router_records = [
+                {**by_id[case["source_case_id"]], **case}
+                for case in paraphrases
+            ]
+        elif args.router_case:
+            if len(set(args.router_case)) != len(args.router_case) or set(args.router_case) - by_id.keys():
+                parser.error("Router cases must be distinct IDs of visible questions.")
+            router_records = [by_id[case_id] for case_id in args.router_case]
+        else:
+            router_records = records
+        if args.output.resolve() == (HERE / "results.json").resolve():
+            parser.error("Use a separate output file for the experimental router.")
     case_file = HERE / "scenarios.json"
     cases = json.loads(case_file.read_text(encoding="utf-8-sig"))
     llm_runner = None
+    router = None
     if args.include_llm:
         try:
             from kt3.llm_baseline import LLMBaselineRunner
             llm_runner = LLMBaselineRunner.from_environment()
+        except ValueError as error:
+            parser.error(str(error))
+    if args.include_llm_router:
+        try:
+            from kt3.llm_router import LLMRouter
+            router = LLMRouter.from_environment()
         except ValueError as error:
             parser.error(str(error))
     clocks = (perf_counter(), process_time())
@@ -212,7 +314,10 @@ def main() -> int:
             "eval_sha256": input_digest([VISIBLE_FILE]),
             "scenarios_sha256": input_digest([case_file]),
             "corpus_sha256": input_digest(list((CORPUS / "tables").glob("*.csv")) + list((CORPUS / "documents").rglob("*.md"))),
-            "code_sha256": input_digest(list(HERE.glob("*.py")) + [ROOT / "eval" / "score_steps.py"]),
+            "code_sha256": input_digest(list(HERE.glob("*.py")) + [
+                ROOT / "eval" / "score_steps.py", ROOT / "eval" / "score_answers.py",
+                ROOT / "eval" / "validate_eval.py",
+            ]),
             "python": platform.python_version(), "sqlite": sqlite3.sqlite_version,
             "architecture": platform.machine(), "os": platform.system(),
             "cpu_hour_usd_estimate": args.cpu_hour_usd,
@@ -241,12 +346,51 @@ def main() -> int:
             "eval_records": len(llm_records),
             "repeats": llm_repeats,
         }
+    if router is not None:
+        eval_set = "visible_paraphrases" if args.router_paraphrases else "visible"
+        report["router_comparison"] = {
+            "system": evaluate(corpus, "system", router_records, args.repeats, args.cpu_hour_usd),
+            ROUTER_MODE: evaluate(corpus, ROUTER_MODE, router_records, args.repeats, args.cpu_hour_usd, router=router),
+        }
+        report["metadata"][ROUTER_MODE] = {
+            **router.metadata(),
+            "case_ids": [record["id"] for record in router_records],
+            "repeats": args.repeats,
+            "eval_set": eval_set,
+            "eval_sha256": input_digest(list({VISIBLE_FILE, router_eval_file})),
+        }
+        if args.router_paraphrases:
+            report["metadata"][ROUTER_MODE]["source_case_ids"] = {
+                record["id"]: record["source_case_id"] for record in router_records
+            }
+    if holdout_records:
+        report["metadata"]["holdout"] = {"cases": len(holdout_records), "sha256": args.holdout_sha256.lower()}
+        report["holdout"] = {}
+        private_traces = {}
+        holdout_modes = (*MODES, ROUTER_MODE) if router is not None else MODES
+        for mode in holdout_modes:
+            data = evaluate(corpus, mode, holdout_records, args.repeats, args.cpu_hour_usd, router=router)
+            report["holdout"][mode] = {"summary": data["summary"], "by_repeat": data["by_repeat"]}
+            if args.holdout_review_output is not None:
+                private_traces[mode] = {"traces": data["traces"]}
+        if args.holdout_review_output is not None:
+            with review_path.open("x", encoding="utf-8") as private_file:
+                json.dump({"dataset": "holdout", "sha256": args.holdout_sha256.lower(),
+                           "records": holdout_records, "modes": private_traces}, private_file, ensure_ascii=False)
     report["run_wall_ms"] = round((perf_counter() - clocks[0]) * 1000, 3)
     report["run_cpu_seconds"] = process_time() - clocks[1]
     report["run_estimated_cpu_cost_usd"] = report["run_cpu_seconds"] * args.cpu_hour_usd / 3600
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(json.dumps({mode: data["summary"] for mode, data in report["modes"].items()}, indent=2))
+    if router is not None:
+        print(json.dumps({"router_comparison": {
+            mode: data["summary"] for mode, data in comparison.items()
+        }}, indent=2))
+    if holdout_records:
+        print(json.dumps({"holdout": {
+            mode: data["summary"] for mode, data in report["holdout"].items()
+        }}, indent=2))
     for case in report["modes"]["system"]["scenarios"]:
         print(case["id"], "PASS" if case["passed"] else [turn["failed_checks"] for turn in case["turns"]])
     return 0 if all(case["passed"] for case in report["modes"]["system"]["scenarios"]) else 1
