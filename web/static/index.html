@@ -26,6 +26,12 @@
       <button class="example" data-question="У какого сегмента была самая высокая частота обращений на 100 активных клиентов в третьем квартале и какие релизы происходили в этот период?">
         <span class="example-icon" aria-hidden="true">÷</span><span>Обращения по сегментам<small>SQL, расчёт и поиск</small></span>
       </button>
+      <button class="example" data-mode="llm_planner" hidden data-question="На сколько процентов подорожал тариф Pro и как изменилась выручка по этому тарифу с марта по апрель 2026 года?">
+        <span class="example-icon" aria-hidden="true">↗</span><span>Цена и выручка Pro<small>Документы, SQL и расчёт</small></span>
+      </button>
+      <button class="example" data-mode="llm_planner" hidden data-question="В каких трёх регионах было больше всего технических обращений в третьем квартале 2026 года?">
+        <span class="example-icon" aria-hidden="true">▥</span><span>Технические обращения по регионам<small>Text-to-SQL</small></span>
+      </button>
     </div>
     <div class="snapshot"><span class="dot" aria-hidden="true"></span><div>Синтетический корпус<small>Срез на 1 октября 2026</small></div></div>
   </aside>
@@ -37,6 +43,7 @@
         <select id="mode">
           <option value="system">Многошаговая система</option>
           <option value="llm_router" disabled>LLM-маршрутизатор</option>
+          <option value="llm_planner" disabled>LLM-планировщик</option>
           <option value="baseline">Baseline</option>
         </select>
       </label>

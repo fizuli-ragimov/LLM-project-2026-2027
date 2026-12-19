@@ -12,6 +12,7 @@ const controls = document.querySelectorAll(".example, #send, #reset, #mode");
 const descriptions = {
   system: "SQL и поиск по синтетическим данным",
   llm_router: "Запрос отправляется в OpenAI. Поддерживаются выручка, цены тарифов и обращения вокруг релиза.",
+  llm_planner: "Запрос отправляется в OpenAI. Модель составляет план из доступных инструментов.",
   baseline: "Исходная система для сравнения",
 };
 const statuses = {
@@ -27,6 +28,7 @@ const stepLabels = {
   retrieve_documents: "Поиск документов",
   calculate: "Расчёт",
   route_llm: "Выбор маршрута моделью",
+  plan_llm: "План от модели",
 };
 const format = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
 let session = null;
@@ -71,7 +73,9 @@ function showAnswer(card, data) {
     const steps = el("ol");
     for (const step of data.steps) {
       const row = el("li");
-      row.append(el("strong", (stepLabels[step.step] || step.step) + " · " + format.format(step.duration_ms) + " мс"));
+      const label = step.step === "sql" && step.input?.template === "text_to_sql"
+        ? "Text-to-SQL" : stepLabels[step.step] || step.step;
+      row.append(el("strong", label + " · " + format.format(step.duration_ms) + " мс"));
       row.append(el("pre", JSON.stringify({ вход: step.input, результат: step.error || step.result }, null, 2)));
       steps.append(row);
     }
@@ -82,6 +86,9 @@ function showAnswer(card, data) {
 
 function updateHint() {
   hint.textContent = descriptions[mode.value] + (tracing ? " · Трассы отправляются в Langfuse" : "");
+  document.querySelectorAll(".example[data-mode]").forEach(button => {
+    button.hidden = button.dataset.mode !== mode.value;
+  });
 }
 
 function reset() {
@@ -150,6 +157,7 @@ document.querySelector("#reset").addEventListener("click", reset);
 mode.addEventListener("change", reset);
 fetch("/api/config").then(response => response.json()).then(config => {
   mode.querySelector('[value="llm_router"]').disabled = !config.llm_available;
+  mode.querySelector('[value="llm_planner"]').disabled = !config.llm_available;
   tracing = config.tracing;
   updateHint();
 }).catch(() => { statusLine.textContent = "Не удалось получить настройки"; });

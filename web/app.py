@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from kt3.engine import MAX_INPUT, SESSION_TTL, Session, run_turn
+from kt3.llm_planner import LLMPlanner, PROMPT_FILE as PLANNER_PROMPT
 from kt3.llm_router import LLMRouter
 from kt3.telemetry import connect_langfuse
 from kt3.tools import Corpus
@@ -24,7 +25,7 @@ from kt3.tools import Corpus
 STATIC = Path(__file__).parent / "static"
 REFERENCE_TIME = datetime.fromisoformat("2026-10-01T12:00:00+03:00")
 MAX_SESSIONS = 128
-Mode = Literal["system", "llm_router", "baseline"]
+Mode = Literal["system", "llm_router", "llm_planner", "baseline"]
 
 
 class Question(BaseModel):
@@ -37,8 +38,10 @@ class Demo:
     def __init__(self):
         self.router = LLMRouter.from_environment() if os.environ.get("OPENAI_API_KEY", "").strip() else None
         self.tracer = connect_langfuse(environment="kt4-web") if os.environ.get("KT4_WEB_TRACE") == "1" else None
+        self.planner = None
         if self.router:
             self.router.tracer = self.tracer
+            self.planner = LLMPlanner(self.router.client, PLANNER_PROMPT.read_text(encoding="utf-8"), self.tracer)
         self.corpus = Corpus()
         self.sessions: OrderedDict[tuple[UUID, Mode], tuple[float, Session]] = OrderedDict()
 
@@ -53,7 +56,7 @@ class Demo:
         question = request.question.strip()
         if not question:
             raise HTTPException(422, "Введите вопрос.")
-        if request.mode == "llm_router" and self.router is None:
+        if request.mode in ("llm_router", "llm_planner") and self.router is None:
             raise HTTPException(503, "Для LLM-режима нужен OPENAI_API_KEY в окружении сервера.")
 
         now = monotonic()
@@ -67,6 +70,8 @@ class Demo:
         if request.mode == "llm_router":
             result = self.router.run(self.corpus, session, question, REFERENCE_TIME,
                                      trace_context={"dataset": "web_demo"})
+        elif request.mode == "llm_planner":
+            result = self.planner.run(self.corpus, session, question, REFERENCE_TIME)
         else:
             result = self.run_rules(request.mode, session, question)
         self.sessions[key] = (monotonic(), session)

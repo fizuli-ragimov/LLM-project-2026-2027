@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
-from typing import Literal
+from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -25,6 +25,7 @@ from kt3.telemetry import langfuse_usage
 PROMPT_VERSION = "llm_router_v3"
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / f"{PROMPT_VERSION}.txt"
 MAX_OUTPUT_TOKENS = 800
+Reply = TypeVar("Reply", bound=BaseModel)
 
 
 class RoutingReply(BaseModel):
@@ -154,59 +155,8 @@ class LLMRouter:
         return result
 
     def _plan(self, payload: dict, event: dict) -> RoutingReply | None:
-        observation = self.tracer.start_as_current_observation(
-            name="route_llm", as_type="generation", input=payload, model=MODEL,
-            model_parameters={"reasoning_effort": "low", "max_output_tokens": MAX_OUTPUT_TOKENS},
-            version=event["input"]["prompt_version"], prompt=self.managed_prompt, metadata=event["input"],
-        ) if self.tracer is not None else nullcontext()
-        call_started = perf_counter()
-        with observation as generation:
-            usage = {}
-            parsed = None
-            first_text_at = None
-            event["ttft_ms"] = None
-            try:
-                with self.client.responses.stream(
-                    model=MODEL, instructions=self.prompt, input=json.dumps(payload, ensure_ascii=False),
-                    reasoning={"effort": "low"}, max_output_tokens=MAX_OUTPUT_TOKENS,
-                    text_format=RoutingReply, store=False,
-                ) as stream:
-                    for chunk in stream:
-                        if first_text_at is None and chunk.type == "response.output_text.delta" and chunk.delta:
-                            event["ttft_ms"] = round((perf_counter() - call_started) * 1000, 3)
-                            first_text_at = datetime.now(timezone.utc)
-                    api_reply = stream.get_final_response()
-                usage = as_dict(getattr(api_reply, "usage", None))
-                event["model_actual"] = getattr(api_reply, "model", None)
-                event["response_id"] = getattr(api_reply, "id", None)
-                candidate = api_reply.output_parsed
-                if candidate is None:
-                    raise ValueError("Missing parsed routing response.")
-                parsed = RoutingReply.model_validate(candidate)
-                event["result"] = parsed.model_dump()
-            except (ValidationError, ValueError):
-                event["error"] = {"code": "invalid_model_output"}
-            except Exception as error:
-                event["error"] = {"code": "model_error", "type": type(error).__name__}
-
-            event["duration_ms"] = round((perf_counter() - call_started) * 1000, 3)
-            event["usage"] = usage
-            cost = event["model_cost_usd"] = estimate_cost_usd(usage)
-            if generation is not None:
-                error = event.get("error")
-                generation.update(
-                    model=event.get("model_actual"),
-                    output=event.get("result") if error is None else {"error": error},
-                    usage_details=langfuse_usage(usage),
-                    cost_details={"total": cost} if cost is not None else None,
-                    completion_start_time=first_text_at,
-                    level="ERROR" if error is not None else None,
-                    status_message=error["code"] if error is not None else None,
-                    metadata={**event["input"], "model_cost_known": cost is not None,
-                              "step_index": event["step_index"], "duration_ms": event["duration_ms"],
-                              "ttft_ms": event["ttft_ms"]},
-                )
-        return parsed
+        return structured_step(self.client, self.prompt, RoutingReply, payload, event,
+                               tracer=self.tracer, managed_prompt=self.managed_prompt)
 
     def _run(self, corpus: Corpus, session: Session, question: str, as_of: datetime,
              step_limit: int, fault: dict | None, restricted: bool) -> dict:
@@ -261,3 +211,60 @@ class LLMRouter:
             "state": {"before": before, "after": task_fields(session.revenue_task), "user_corrected": corrected},
             "step_budget": step_limit, "model_calls": model_calls, "model_cost_usd": model_cost,
         }
+
+
+def structured_step(client, prompt: str, schema: type[Reply], payload: dict, event: dict, *,
+                    tracer=None, managed_prompt=None, max_output_tokens: int = MAX_OUTPUT_TOKENS) -> Reply | None:
+    observation = tracer.start_as_current_observation(
+        name=event["step"], as_type="generation", input=payload, model=MODEL,
+        model_parameters={"reasoning_effort": "low", "max_output_tokens": max_output_tokens},
+        version=event["input"]["prompt_version"], prompt=managed_prompt, metadata=event["input"],
+    ) if tracer is not None else nullcontext()
+    call_started = perf_counter()
+    with observation as generation:
+        usage = {}
+        parsed = None
+        first_text_at = None
+        event["ttft_ms"] = None
+        try:
+            with client.responses.stream(
+                model=MODEL, instructions=prompt, input=json.dumps(payload, ensure_ascii=False),
+                reasoning={"effort": "low"}, max_output_tokens=max_output_tokens,
+                text_format=schema, store=False,
+            ) as stream:
+                for chunk in stream:
+                    if first_text_at is None and chunk.type == "response.output_text.delta" and chunk.delta:
+                        event["ttft_ms"] = round((perf_counter() - call_started) * 1000, 3)
+                        first_text_at = datetime.now(timezone.utc)
+                api_reply = stream.get_final_response()
+            usage = as_dict(getattr(api_reply, "usage", None))
+            event["model_actual"] = getattr(api_reply, "model", None)
+            event["response_id"] = getattr(api_reply, "id", None)
+            candidate = api_reply.output_parsed
+            if candidate is None:
+                raise ValueError("Missing structured response.")
+            parsed = schema.model_validate(candidate)
+            event["result"] = parsed.model_dump(mode="json")
+        except (ValidationError, ValueError):
+            event["error"] = {"code": "invalid_model_output"}
+        except Exception as error:
+            event["error"] = {"code": "model_error", "type": type(error).__name__}
+
+        event["duration_ms"] = round((perf_counter() - call_started) * 1000, 3)
+        event["usage"] = usage
+        cost = event["model_cost_usd"] = estimate_cost_usd(usage)
+        if generation is not None:
+            error = event.get("error")
+            generation.update(
+                model=event.get("model_actual"),
+                output=event.get("result") if error is None else {"error": error},
+                usage_details=langfuse_usage(usage),
+                cost_details={"total": cost} if cost is not None else None,
+                completion_start_time=first_text_at,
+                level="ERROR" if error is not None else None,
+                status_message=error["code"] if error is not None else None,
+                metadata={**event["input"], "model_cost_known": cost is not None,
+                          "step_index": event["step_index"], "duration_ms": event["duration_ms"],
+                          "ttft_ms": event["ttft_ms"]},
+            )
+    return parsed
