@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from kt3.engine import SESSION_TTL, Session, run_turn
 from kt3.llm_router import LLMRouter, PROMPT_FILE, RoutingReply
+from kt3.router_replay import replay
 from kt3.router_smoke import run_release_smoke
 from kt3.run import ROUTER_MODE, measure, summarize
 from kt3.tools import Corpus
@@ -73,6 +74,19 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(rephrased["facts"][0]["step_index"], 1)
         self.assertIn("Тариф Pro", rephrased["text"])
         self.assertEqual(json.loads(self.api.responses.stream.call_args.kwargs["input"])["question"], paraphrase)
+
+    def test_tariff_price_uses_model_parameters_and_can_be_replayed(self):
+        question = "Во сколько обходится одна лицензия Pro в месяц?"
+        self.stream_result.return_value = reply("tariff_price", plan="pro")
+
+        result = self.run_question(question)
+
+        self.assertEqual(result["status"], "answer")
+        self.assertEqual([step["step"] for step in result["steps"]], ["route_llm", "retrieve_documents"])
+        self.assertEqual(result["steps"][1]["input"]["plan"], "pro")
+        self.assertEqual(result["facts"][0]["doc_id"], "tariff_pro_v3")
+        self.assertIn("900 рублей", result["text"])
+        self.assertTrue(replay({"question": question, "output": result})["text_matches"])
 
     def test_followup_changes_only_the_period(self):
         self.stream_result.side_effect = [

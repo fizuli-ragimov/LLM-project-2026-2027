@@ -398,27 +398,43 @@ def retention_and_events(state: Execution, q: str, as_of: date) -> dict:
                     answer={"top": drops, "doc_ids": candidates})
 
 
-def documents(state: Execution, question: str, as_of: date, plan: str | None) -> dict | None:
+def documents(state: Execution, question: str, as_of: date, plan: str | None, *,
+              tariff_price: bool = False) -> dict | None:
     filters = {"as_of": as_of.isoformat()}
     limit = 1
-    if "sla" in question and "отток" not in question:
+    future_price = False
+    if not tariff_price and "sla" in question and "отток" not in question:
         kind, requested_sections = "policy", ("Область действия", "Приоритеты инцидентов", "Расчёт доступности", "Каналы обращения")
         # The policy index contains both SLA and refund families.
         limit = 2
-    elif "возврат" in question and not re.search(r"сумм|число|изменил", question):
+    elif not tariff_price and "возврат" in question and not re.search(r"сумм|число|изменил", question):
         kind, requested_sections = "policy", ("Срок подачи запроса", "Размер возврата", "Исключения", "Порядок обращения")
         filters.update(current=True)
         if re.search(r"срок|в течение", question):
             requested_sections = requested_sections[:1]
-    elif plan and ("тариф" in question or "версиями" in question):
-        if not re.search(r"услов|ограничен|стоимост|верси", question):
+    elif plan and (tariff_price or any(word in question for word in ("тариф", "версиями", "подписк"))):
+        future_price = bool(re.search(
+            r"\bбуд(?:ет|ут)\s+стоить\b|\b(?:будущ\w+|прогноз\w*)\s+(?:цен\w+|стоимост\w+)",
+            question,
+        ))
+        if future_price and not re.search(
+            r"\b(?:сейчас|раньше|ранее|сегодня)\b|\bстоил\w*\b|\bсто[ия]т\b", question
+        ):
+            return response("refuse", "В учебных данных нет сведений о будущей цене тарифа.",
+                            reason="missing_data")
+        if not (tariff_price or future_price) and not re.search(
+            r"услов|ограничен|стоимост|верси|\bцен[ауые]\b|\bсколько\s+сто[ия]т\b", question
+        ):
             return None
         kind = "tariff"
         filters.update(plan=plan, recent=True)
-        limit = 2 if "между версиями" in question else 1
-        requested_sections = ("Ограничения",) if "ограничен" in question else (
-            ("Стоимость", "Ограничения") if limit == 2 else ("Стоимость",)
-        )
+        if tariff_price:
+            requested_sections = ("Стоимость",)
+        else:
+            limit = 2 if "между версиями" in question else 1
+            requested_sections = ("Ограничения",) if "ограничен" in question else (
+                ("Стоимость", "Ограничения") if limit == 2 else ("Стоимость",)
+            )
     elif "релиз" in question and ("последних" in question or "функци" in question):
         kind, requested_sections = "release_note", ("Основные изменения",)
         filters.update(recent=True)
@@ -437,7 +453,11 @@ def documents(state: Execution, question: str, as_of: date, plan: str | None) ->
                          if section in doc["sections"])
     if not citations:
         citations = " ".join(cite(state, doc) for doc in docs)
-    return response("answer", citations, answer={"doc_ids": [doc["metadata"]["doc_id"] for doc in docs]})
+    answer = {"doc_ids": [doc["metadata"]["doc_id"] for doc in docs]}
+    if future_price:
+        return response("partial_answer", citations + " Будущая цена в учебных данных не указана.",
+                        reason="missing_data", answer=answer)
+    return response("answer", citations, answer=answer)
 
 
 def plan_from_question(question: str) -> str | None:
@@ -537,8 +557,8 @@ def route(state: Execution, mode: str, q: str, as_of: date, session: Session) ->
 
 
 def run_turn(corpus: Corpus, mode: str, session: Session, question: str, as_of: datetime, *,
-             step_limit: int = MAX_STEPS, fault: dict | None = None, restricted: bool = False) -> dict:
-    state = Execution(corpus, step_limit, fault or {})
+             step_limit: int = MAX_STEPS, fault: dict | None = None, restricted: bool = False, tracer=None) -> dict:
+    state = Execution(corpus, step_limit, fault or {}, tracer=tracer)
     start = perf_counter()
     state_read = len(session.history)
     corrected = False

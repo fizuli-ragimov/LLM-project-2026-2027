@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from kt3.engine import (
     ACCESS_DENIED, MAX_INPUT, MAX_STEPS, Execution, RevenueTask, Session,
-    compare_release_tickets, month_window, response, scalar_or_group,
+    compare_release_tickets, documents, month_window, response, scalar_or_group,
 )
 from kt3.llm_baseline import (
     MODEL, PRICING_SNAPSHOT_DATE, PRICING_USD_PER_MILLION, REQUEST_TIMEOUT_SECONDS,
@@ -22,7 +22,7 @@ from kt3.llm_baseline import (
 from kt3.tools import Corpus, ToolError
 from kt3.telemetry import langfuse_usage
 
-PROMPT_VERSION = "llm_router_v2"
+PROMPT_VERSION = "llm_router_v3"
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / f"{PROMPT_VERSION}.txt"
 MAX_OUTPUT_TOKENS = 800
 
@@ -30,7 +30,7 @@ MAX_OUTPUT_TOKENS = 800
 class RoutingReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["monthly_revenue", "update_period", "release_tickets", "clarify", "unsupported"]
+    action: Literal["monthly_revenue", "update_period", "release_tickets", "tariff_price", "clarify", "unsupported"]
     period: str | None
     plan: Literal["basic", "pro", "enterprise"] | None
     release_version: str | None
@@ -45,11 +45,16 @@ def execute_decision(reply: RoutingReply, session: Session, execution: Execution
                      question: str, as_of: datetime) -> dict:
     if reply.action == "unsupported":
         session.revenue_task = None
-        return response("refuse", "Доступны выручка за месяц и сравнение обращений вокруг релиза. "
+        return response("refuse", "Доступны месячная выручка, цены тарифов и обращения вокруг релиза. "
                         "Для этого вопроса обратитесь к аналитику.",
                         reason="unsupported")
     if reply.action == "clarify":
         return response("clarify", "Уточните показатель, период или тариф.", reason="missing_inputs")
+    if reply.action == "tariff_price":
+        session.revenue_task = None
+        if reply.plan is None:
+            return response("clarify", "Уточните тариф: Basic, Pro или Enterprise.", reason="missing_inputs")
+        return documents(execution, question, as_of.date(), reply.plan, tariff_price=True)
     if reply.action == "release_tickets":
         session.revenue_task = None
         if not reply.release_version or not re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", reply.release_version):
