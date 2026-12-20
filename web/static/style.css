@@ -25,6 +25,13 @@ small { display: block; font-size: 12px; color: var(--muted); font-weight: 450; 
 .example { text-align: left; }
 .side-section .example { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 6px; background: transparent; border: 0; border-radius: 9px; color: inherit; font-size: 13px; font-weight: 600; }
 .side-section .example:hover { background: var(--accent); }
+.recent-item { display: flex; align-items: center; gap: 3px; }
+.recent-item .recent-chat { min-width: 0; flex: 1; }
+.side-section .recent-chat[aria-current="true"] { background: var(--accent); color: var(--green); }
+.delete-chat { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.delete-chat:hover { color: #983d35; background: #f5e6e2; }
+.recent-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-status { color: var(--muted); font-size: 12px; margin: 0 6px 6px; }
 .example-icon { color: var(--green); background: #e4ece3; width: 33px; height: 33px; flex: 0 0 auto; border-radius: 8px; display: grid; place-items: center; font-size: 18px; }
 .snapshot { margin-top: auto; padding: 20px 4px 0; display: flex; gap: 9px; align-items: baseline; font-size: 13px; }
 .dot { height: 7px; width: 7px; display: inline-block; border-radius: 50%; background: #50886a; }
@@ -69,6 +76,11 @@ textarea:focus { outline: none; }
   .side-section { margin: 0; grid-column: 1/-1; display: flex; gap: 5px; overflow-x: auto; }
   .side-section h2, .side-section small, .side-section .example-icon { display: none; }
   .side-section .example { flex: 0 0 auto; background: #fafbf7; padding: 6px 8px; font-size: 11px; }
+  .recent-section { display: block; min-width: 0; }
+  .recent-section h2 { display: block; margin-bottom: 5px; }
+  #recent-chats { display: flex; gap: 5px; overflow-x: auto; }
+  .recent-item { flex: 0 0 auto; max-width: 220px; }
+  .recent-section .recent-chat { width: auto; }
   .top { min-height: 52px; padding: 9px 14px; }
   .workspace { font-size: 12px; }
   .conversation { padding: 14px; }

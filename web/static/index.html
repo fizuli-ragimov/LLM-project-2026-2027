@@ -24,6 +24,19 @@
         <span class="example-icon" aria-hidden="true">⇄</span><span>Обращения после релиза<small>Документ и SQL</small></span>
       </button>
     </div>
+    <section class="side-section recent-section" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Недавние диалоги</h2>
+      <p class="recent-status" id="recent-status" role="status">Загружаю диалоги…</p>
+      <div id="recent-chats"></div>
+      <template id="delete-chat-button">
+        <button class="delete-chat" type="button" title="Удалить диалог">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>
+          </svg>
+        </button>
+      </template>
+    </section>
     <div class="snapshot"><span class="dot" aria-hidden="true"></span><div>Синтетический корпус<small>Срез на 1 октября 2026</small></div></div>
   </aside>
 

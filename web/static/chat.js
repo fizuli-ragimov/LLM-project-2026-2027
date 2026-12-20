@@ -7,6 +7,9 @@ const welcome = document.querySelector("#welcome");
 const messages = document.querySelector("#messages");
 const conversation = document.querySelector("#conversation");
 const resetButton = document.querySelector("#reset");
+const recentChats = document.querySelector("#recent-chats");
+const recentStatus = document.querySelector("#recent-status");
+const deleteTemplate = document.querySelector("#delete-chat-button");
 const examples = document.querySelectorAll(".example");
 const controls = [input, document.querySelector("#send"), ...examples];
 const statuses = {
@@ -92,8 +95,27 @@ function showAnswer(card, data) {
   }
 }
 
+function selectSession(id) {
+  session = id;
+  const url = new URL(location.href);
+  if (id) url.searchParams.set("chat", id);
+  else url.searchParams.delete("chat");
+  history.replaceState(null, "", url);
+  for (const button of recentChats.querySelectorAll(".recent-chat")) {
+    if (button.dataset.chat === id) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  }
+}
+
+function setPending(value) {
+  pending = value;
+  controls.forEach(control => control.disabled = pending || !ready);
+  recentChats.querySelectorAll("button").forEach(button => button.disabled = pending);
+  resetButton.disabled = pending;
+}
+
 function reset() {
-  session = null;
+  selectSession(null);
   messages.replaceChildren();
   messages.hidden = true;
   welcome.hidden = false;
@@ -102,12 +124,98 @@ function reset() {
   input.focus();
 }
 
+async function loadChats() {
+  try {
+    const response = await fetch("/api/chats", { cache: "no-store" });
+    if (!response.ok) throw new Error("Chat list unavailable");
+    const chats = await response.json();
+    const rows = chats.map(chat => {
+      const row = el("div", undefined, "recent-item");
+      const button = el("button", undefined, "example recent-chat");
+      button.type = "button";
+      button.title = chat.title;
+      button.dataset.chat = chat.id;
+      button.disabled = pending;
+      if (chat.id === session) button.setAttribute("aria-current", "true");
+      button.append(el("span", chat.title, "recent-title"));
+      button.addEventListener("click", () => openChat(chat.id));
+
+      const remove = deleteTemplate.content.firstElementChild.cloneNode(true);
+      remove.disabled = pending;
+      remove.setAttribute("aria-label", "Удалить диалог «" + chat.title + "»");
+      remove.addEventListener("click", () => deleteChat(chat, row));
+      row.append(button, remove);
+      return row;
+    });
+    recentChats.replaceChildren(...rows);
+    recentStatus.hidden = chats.length > 0;
+    recentStatus.textContent = "Пока нет диалогов";
+  } catch {
+    recentStatus.hidden = false;
+    recentStatus.textContent = "Не удалось загрузить список диалогов.";
+  }
+}
+
+async function deleteChat(chat, row) {
+  if (pending || !window.confirm("Удалить диалог «" + chat.title + "» вместе с сообщениями?")) return;
+  setPending(true);
+  const isOpen = session === chat.id;
+  let removed = false;
+  try {
+    const response = await fetch("/api/chats/" + encodeURIComponent(chat.id), { method: "DELETE" });
+    if (!response.ok && response.status !== 404) throw new Error("Не удалось удалить диалог.");
+    row.remove();
+    removed = true;
+    if (isOpen) reset();
+    recentStatus.hidden = recentChats.childElementCount > 0;
+    recentStatus.textContent = "Пока нет диалогов";
+    hint.textContent = "Диалог удалён.";
+  } catch {
+    hint.textContent = "Не удалось удалить диалог.";
+  } finally {
+    setPending(false);
+    if (removed) {
+      const focus = isOpen && ready ? input : recentChats.querySelector(".recent-chat") || resetButton;
+      focus.focus();
+    }
+  }
+}
+
+async function openChat(id) {
+  if (pending) return;
+  setPending(true);
+  hint.textContent = "Загружаю диалог…";
+  try {
+    const response = await fetch("/api/chats/" + encodeURIComponent(id), { cache: "no-store" });
+    if (!response.ok) {
+      if (response.status === 404 && session === null) selectSession(null);
+      throw new Error(response.status === 404 ? "Диалог не найден." : "Не удалось открыть диалог.");
+    }
+    const turns = await response.json();
+    const transcript = document.createDocumentFragment();
+    for (const turn of turns) {
+      const card = el("article", undefined, "message answer");
+      showAnswer(card, turn.result);
+      transcript.append(el("article", turn.question, "message user"), card);
+    }
+    messages.replaceChildren(transcript);
+    welcome.hidden = true;
+    messages.hidden = false;
+    input.value = "";
+    selectSession(id);
+    conversation.scrollTop = conversation.scrollHeight;
+    hint.textContent = readyHint;
+  } catch (error) {
+    hint.textContent = error.message || "Не удалось открыть диалог.";
+  } finally {
+    setPending(false);
+  }
+}
+
 async function ask(question) {
   question = question.trim();
   if (!ready || pending || !question || question.length > input.maxLength) return;
-  pending = true;
-  controls.forEach(control => control.disabled = true);
-  resetButton.disabled = true;
+  setPending(true);
   input.value = "";
   welcome.hidden = true;
   messages.hidden = false;
@@ -126,17 +234,16 @@ async function ask(question) {
       throw new Error(typeof body?.detail === "string" ? body.detail : "Запрос не выполнен. Проверьте сервер.");
     }
     const result = await response.json();
-    session = result.session_id;
+    selectSession(result.session_id);
     showAnswer(card, result);
     hint.textContent = "Ответ получен";
+    await loadChats();
   } catch (error) {
     card.textContent = error.message || "Не удалось получить ответ.";
     input.value = question;
     hint.textContent = "Ошибка запроса";
   } finally {
-    pending = false;
-    controls.forEach(control => control.disabled = !ready);
-    resetButton.disabled = false;
+    setPending(false);
     input.focus();
     card.scrollIntoView({ block: "nearest" });
   }
@@ -164,11 +271,18 @@ async function loadConfig() {
     readyHint = ready ? "Запросы к модели OpenAI"
       : "Задайте OPENAI_API_KEY и перезапустите сервер.";
     if (config.tracing) readyHint += " · Трассы в Langfuse";
-    controls.forEach(control => control.disabled = !ready);
   } catch {
     readyHint = "Не удалось подключиться к серверу аналитики.";
   }
   hint.textContent = readyHint;
 }
 
-loadConfig();
+async function start() {
+  setPending(true);
+  await Promise.all([loadConfig(), loadChats()]);
+  setPending(false);
+  const saved = new URLSearchParams(location.search).get("chat");
+  if (saved) await openChat(saved);
+}
+
+start();
