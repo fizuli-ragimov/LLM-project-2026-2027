@@ -1,11 +1,13 @@
 import json
 import unittest
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from kt3.engine import SESSION_TTL, Session, run_turn
 from kt3.llm_router import LLMRouter, PROMPT_FILE, RoutingReply
+from kt3.router_smoke import run_release_smoke
 from kt3.run import ROUTER_MODE, measure, summarize
 from kt3.tools import Corpus
 
@@ -31,16 +33,30 @@ class RoutingTest(unittest.TestCase):
 
     def setUp(self):
         self.api = Mock()
-        self.model_response = self.api.responses.parse
+        self.stream_result = Mock()
+        self.api.responses.stream.side_effect = self.make_stream
         self.router = LLMRouter(self.api, "fake", PROMPT_FILE.read_text(encoding="utf-8"))
         self.session = Session()
+
+    @contextmanager
+    def make_stream(self, **kwargs):
+        result = self.stream_result()
+        class RecordedStream:
+            def __iter__(self):
+                yield SimpleNamespace(type="response.created")
+                yield SimpleNamespace(type="response.output_text.delta", delta="")
+                yield SimpleNamespace(type="response.output_text.delta", delta="{")
+                yield SimpleNamespace(type="response.output_text.delta", delta="}")
+            def get_final_response(self):
+                return result
+        yield RecordedStream()
 
     def run_question(self, question, at=AT, **options):
         return measure(self.corpus, ROUTER_MODE, self.session, question, at.isoformat(), 0.05,
                        router=self.router, **options)
 
     def test_rephrasing_uses_same_sql_and_answer_as_rules(self):
-        self.model_response.side_effect = [
+        self.stream_result.side_effect = [
             reply("monthly_revenue", "2026-08", "pro"),
             reply("monthly_revenue", "2026-08", "pro"),
         ]
@@ -56,10 +72,10 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(rephrased["steps"][1]["input"], rules["steps"][0]["input"])
         self.assertEqual(rephrased["facts"][0]["step_index"], 1)
         self.assertIn("Тариф Pro", rephrased["text"])
-        self.assertEqual(json.loads(self.model_response.call_args.kwargs["input"])["question"], paraphrase)
+        self.assertEqual(json.loads(self.api.responses.stream.call_args.kwargs["input"])["question"], paraphrase)
 
     def test_followup_changes_only_the_period(self):
-        self.model_response.side_effect = [
+        self.stream_result.side_effect = [
             reply("monthly_revenue", "2026-08", "pro"),
             reply("update_period", "2026-09"),
         ]
@@ -72,7 +88,7 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(result["steps"][1]["input"]["windows"][0]["start"], "2026-09-01")
 
     def test_missing_month_is_clarified_and_can_be_supplied(self):
-        self.model_response.side_effect = [
+        self.stream_result.side_effect = [
             reply("monthly_revenue", plan="pro"),
             reply("update_period", "2026-09"),
         ]
@@ -84,7 +100,7 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(after["state"]["after"]["plan"], "pro")
 
     def test_expired_state_is_not_used(self):
-        self.model_response.side_effect = [
+        self.stream_result.side_effect = [
             reply("monthly_revenue", "2026-08", "pro"),
             reply("update_period", "2026-09"),
         ]
@@ -95,53 +111,71 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual([step["step"] for step in result["steps"]], ["route_llm"])
 
     def test_invalid_period_does_not_call_sql(self):
-        self.model_response.return_value = reply("monthly_revenue", "2026-13", "pro")
+        self.stream_result.return_value = reply("monthly_revenue", "2026-13", "pro")
         result = self.run_question("Какая выручка по Pro?")
         self.assertEqual(result["reason"], "invalid_period")
         self.assertEqual([step["step"] for step in result["steps"]], ["route_llm"])
 
     def test_release_phrasings_use_same_document_and_sql_windows(self):
-        self.model_response.side_effect = [
+        self.stream_result.side_effect = [
             reply("release_tickets", release_version="2.0", comparison_days=29),
             reply("release_tickets", release_version="2.0"),
         ]
-        original = "Сравни число обращений за 29 дней до и после релиза 2.0."
-        explicit = self.run_question(original)
-        paraphrase = self.run_question("После обновления 2.0 в поддержку стали писать чаще?")
-        rules = run_turn(self.corpus, "system", Session(), original, AT)
-
-        self.assertEqual(explicit["answer"], paraphrase["answer"])
-        self.assertEqual(paraphrase["answer"], rules["answer"])
-        self.assertEqual(explicit["steps"][2]["input"], rules["steps"][1]["input"])
-        self.assertEqual(paraphrase["steps"][2]["input"]["windows"], rules["steps"][1]["input"]["windows"])
-        self.assertEqual(paraphrase["steps"][1]["result"]["documents"][0]["published_at"], "2026-02-15")
-        self.assertIn("Изменение числа обращений: +332,52%.", paraphrase["text"])
-        self.assertIn("Абсолютное изменение на +685 обращений.", paraphrase["text"])
-        self.assertEqual(paraphrase["answer"]["change_absolute"], 685)
+        report = run_release_smoke(self.router, self.corpus)
+        self.assertTrue(report["passed"], report["cases"])
+        cases = report["cases"]
+        self.assertEqual(cases[0]["output"]["answer"], cases[1]["output"]["answer"])
+        question = cases[0]["question"]
+        rules = run_turn(self.corpus, "system", Session(), question, AT)
+        self.assertEqual(cases[0]["output"]["answer"], rules["answer"])
+        self.assertEqual(cases[0]["output"]["steps"][2]["input"], rules["steps"][1]["input"])
+        for case in cases:
+            self.assertIn("Изменение числа обращений: +332,52%.", case["output"]["text"])
+            self.assertIn("Релиз опубликован 2026-02-15.", case["output"]["text"])
+            self.assertIn("Абсолютное изменение на +685 обращений.", case["output"]["text"])
+            self.assertEqual(case["output"]["answer"]["change_absolute"], 685)
+        self.assertEqual(cases[1]["output"]["steps"][1]["result"]["documents"][0]["published_at"], "2026-02-15")
 
     def test_missing_release_is_clarified_without_tools(self):
-        self.model_response.return_value = reply("release_tickets")
+        self.stream_result.return_value = reply("release_tickets")
         result = self.run_question("Обращений после обновления стало больше?")
         self.assertEqual(result["reason"], "missing_release")
         self.assertEqual([step["step"] for step in result["steps"]], ["route_llm"])
 
     def test_invalid_release_window_does_not_call_tools(self):
-        self.model_response.return_value = reply("release_tickets", release_version="2.0", comparison_days=0)
+        self.stream_result.return_value = reply("release_tickets", release_version="2.0", comparison_days=0)
         result = self.run_question("Сравни обращения вокруг релиза 2.0.")
         self.assertEqual(result["reason"], "invalid_window")
         self.assertEqual([step["step"] for step in result["steps"]], ["route_llm"])
 
     def test_invalid_output_preserves_known_usage(self):
-        self.model_response.return_value = SimpleNamespace(output_parsed=None, usage=USAGE)
+        self.stream_result.return_value = SimpleNamespace(output_parsed=None, usage=USAGE)
         result = self.run_question("Какая выручка?")
         self.assertEqual(result["reason"], "invalid_model_output")
         self.assertGreater(result["model_cost_usd"], 0)
 
+    def test_ttft_records_first_text_delta_in_langfuse_and_output(self):
+        self.stream_result.return_value = reply("clarify")
+        root, generation = Mock(), Mock()
+        tracer = Mock()
+        tracer.start_as_current_observation.side_effect = [nullcontext(root), nullcontext(generation)]
+        tracer.get_current_trace_id.return_value = "trace"
+        self.router.tracer = tracer
+        with patch("kt3.llm_router.perf_counter", side_effect=[1.0, 1.1, 1.35, 1.6, 1.7]):
+            result = self.run_question("Какая выручка?")
+        self.assertEqual(result["ttft_ms"], 250.0)
+        self.assertEqual(result["steps"][0]["ttft_ms"], 250.0)
+        self.assertEqual(root.update.call_args.kwargs["metadata"]["ttft_ms"], 250.0)
+        self.assertFalse(root.update.call_args.kwargs["metadata"]["analyst_recommended"])
+        self.assertIsNotNone(generation.update.call_args.kwargs["completion_start_time"])
+        self.assertEqual(generation.update.call_args.kwargs["metadata"]["ttft_ms"], 250.0)
+
     def test_timeout_keeps_cost_unknown(self):
-        self.model_response.side_effect = TimeoutError
+        self.stream_result.side_effect = TimeoutError
         result = self.run_question("Какая выручка?")
         self.assertEqual(result["status"], "report_model_error")
         self.assertIsNone(result["model_cost_usd"])
+        self.assertIsNone(result["ttft_ms"])
         summary = summarize([{"output": result, "step_eval": [], "behavior_matches": False}])
         self.assertIsNone(summary["model_cost_usd"])
         self.assertEqual(summary["unknown_model_cost_count"], 1)
@@ -151,14 +185,20 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(result["reason"], "access_denied")
         self.assertEqual(result["model_cost_usd"], 0)
         self.assertEqual(result["steps"], [])
-        self.model_response.assert_not_called()
+        self.assertFalse(result["analyst_recommended"])
+        self.api.responses.stream.assert_not_called()
 
-    def test_unsupported_request_skips_tools(self):
-        self.model_response.return_value = reply("unsupported")
+    def test_unsupported_request_recommends_an_analyst_and_traces_it(self):
+        self.stream_result.return_value = reply("unsupported")
+        root, generation = Mock(), Mock()
+        tracer = Mock()
+        tracer.start_as_current_observation.side_effect = [nullcontext(root), nullcontext(generation)]
+        self.router.tracer = tracer
         result = self.run_question("Сравни выручку по регионам")
         self.assertEqual(result["status"], "refuse")
         self.assertIn("обратитесь к аналитику", result["text"])
-        self.assertEqual([step["step"] for step in result["steps"]], ["route_llm"])
+        self.assertTrue(result["analyst_recommended"])
+        self.assertTrue(root.update.call_args.kwargs["metadata"]["analyst_recommended"])
 
 
 if __name__ == "__main__":

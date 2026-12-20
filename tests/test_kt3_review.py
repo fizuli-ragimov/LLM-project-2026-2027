@@ -67,4 +67,3 @@ class ReviewTest(unittest.TestCase):
 class MeasurementTest(unittest.TestCase):
     def test_percentiles_keep_nearest_rank_for_even_sample(self):
         self.assertEqual(quantiles([4.0, 1.0, 3.0, 2.0]), {"p50_ms": 2.0, "p95_ms": 4.0})
-

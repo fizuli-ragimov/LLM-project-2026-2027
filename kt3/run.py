@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import platform
 import sqlite3
 import sys
@@ -11,6 +12,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter, process_time
+from uuid import uuid4
 
 from numpy import percentile
 
@@ -189,15 +191,20 @@ def summarize(entries: list[dict]) -> dict:
 
 
 def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate: float, *,
-             llm_runner=None, router=None) -> dict:
+             llm_runner=None, router=None, trace_context: dict | None = None) -> dict:
     document_keys = corpus_document_keys()
     entries = []
     for repeat in range(1, repeats + 1):
         for record in records:
-            # Only user input and time cross the runtime boundary.
+            trace_options = {}
+            if trace_context is not None:
+                trace_options["trace_context"] = {**trace_context, "eval_id": record["id"], "repeat": repeat}
+            # Apply the simulated environment without passing the rubric to the runtime.
+            if record.get("simulated_conditions", {}).get("payments_database") == "unavailable":
+                trace_options["fault"] = {"sql": MAX_STEPS}
             output = measure(
                 corpus, mode, Session(), record["question"], record["reference_time"], rate,
-                llm_runner=llm_runner, router=router,
+                llm_runner=llm_runner, router=router, **trace_options,
             )
             step_eval = score_trace(record, translate_for_eval(record, output), document_keys)
             entries.append({
@@ -216,6 +223,32 @@ def evaluate(corpus: Corpus, mode: str, records: list[dict], repeats: int, rate:
     }
 
 
+def summarize_request_telemetry(entries: list[dict]) -> dict:
+    outputs = [entry["output"] for entry in entries]
+    request_count = len(outputs)
+    ttft = [output["ttft_ms"] for output in outputs if output["ttft_ms"] is not None]
+    steps = [step for output in outputs for step in output["steps"] if step["step"] != "route_llm"]
+    step_counts = [len(output["steps"]) for output in outputs]
+    costs = [output["model_cost_usd"] for output in outputs]
+    known_costs = [cost for cost in costs if cost is not None]
+    return {
+        "request_count": request_count,
+        "trace_id_count": sum(bool(output.get("trace_id")) for output in outputs),
+        "e2e": quantiles([output["duration_ms"] for output in outputs]),
+        "ttft": {"measured_count": len(ttft), **(quantiles(ttft) if ttft else {"p50_ms": None, "p95_ms": None})},
+        "mean_model_cost_usd_per_request": sum(known_costs) / request_count if len(known_costs) == request_count else None,
+        "unknown_cost_count": request_count - len(known_costs),
+        "refusal_rate": sum(output["status"] == "refuse" for output in outputs) / request_count,
+        "analyst_recommendation_rate": sum(output["analyst_recommended"] for output in outputs) / request_count,
+        "tool_calls": len(steps),
+        "tool_errors": sum("error" in step for step in steps),
+        "tool_error_rate": sum("error" in step for step in steps) / len(steps) if steps else None,
+        "mean_steps": sum(step_counts) / request_count,
+        "steps_distribution": dict(sorted(Counter(step_counts).items())),
+        "p95_steps": sorted(step_counts)[math.ceil(request_count * 0.95) - 1],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run baseline and system on the frozen visible eval and KT3 scenarios.")
     parser.add_argument("--output", type=Path, required=True)
@@ -226,6 +259,10 @@ def main() -> int:
     parser.add_argument("--llm-repeats", type=int, help="Repeat count for the LLM baseline. Defaults to --repeats.")
     parser.add_argument("--include-llm-router", action="store_true",
                         help="Also compare the rules with the paid LLM router.")
+    parser.add_argument("--trace-langfuse", action="store_true",
+                        help="Export public LLM router requests to Langfuse (kt4-eval).")
+    parser.add_argument("--langfuse-prompt-version", type=int,
+                        help="Use and link this exact version of the llm_router text prompt in Langfuse.")
     router_selection = parser.add_mutually_exclusive_group()
     router_selection.add_argument("--router-case", action="append", metavar="ID",
                                   help="Visible question ID. Repeat to select multiple questions.")
@@ -260,6 +297,12 @@ def main() -> int:
         parser.error("Use router selection options with --include-llm-router.")
     if args.include_llm_router and not (router_selection_requested or args.holdout):
         parser.error("Select visible questions, paraphrases, or provide a frozen holdout.")
+    if args.trace_langfuse and not args.include_llm_router:
+        parser.error("--trace-langfuse requires --include-llm-router.")
+    if args.langfuse_prompt_version is not None and (
+        not args.trace_langfuse or args.langfuse_prompt_version < 1
+    ):
+        parser.error("--langfuse-prompt-version requires --trace-langfuse and a positive version.")
     holdout_records = []
     if args.holdout:
         if args.output.resolve() in {args.holdout.resolve(), (HERE / "results.json").resolve()}:
@@ -302,6 +345,13 @@ def main() -> int:
         try:
             from kt3.llm_router import LLMRouter
             router = LLMRouter.from_environment()
+            if args.trace_langfuse:
+                from kt3.telemetry import connect_langfuse, load_router_prompt
+
+                router.tracer = connect_langfuse(environment="kt4-eval")
+                if args.langfuse_prompt_version is not None:
+                    router.managed_prompt = load_router_prompt(router.tracer, args.langfuse_prompt_version)
+                    router.prompt = router.managed_prompt.prompt
         except ValueError as error:
             parser.error(str(error))
     clocks = (perf_counter(), process_time())
@@ -348,10 +398,21 @@ def main() -> int:
         }
     if router is not None:
         eval_set = "visible_paraphrases" if args.router_paraphrases else "visible"
-        report["router_comparison"] = {
-            "system": evaluate(corpus, "system", router_records, args.repeats, args.cpu_hour_usd),
-            ROUTER_MODE: evaluate(corpus, ROUTER_MODE, router_records, args.repeats, args.cpu_hour_usd, router=router),
-        }
+        trace_context = None
+        comparison = {"system": evaluate(corpus, "system", router_records, args.repeats, args.cpu_hour_usd)}
+        if args.trace_langfuse:
+            trace_context = {"dataset": eval_set, "eval_run_id": uuid4().hex}
+        try:
+            comparison[ROUTER_MODE] = evaluate(
+                corpus, ROUTER_MODE, router_records, args.repeats, args.cpu_hour_usd,
+                router=router, trace_context=trace_context,
+            )
+        finally:
+            if args.trace_langfuse:
+                tracer = router.tracer
+                router.tracer = None
+                tracer.flush()
+        report["router_comparison"] = comparison
         report["metadata"][ROUTER_MODE] = {
             **router.metadata(),
             "case_ids": [record["id"] for record in router_records],
@@ -359,6 +420,11 @@ def main() -> int:
             "eval_set": eval_set,
             "eval_sha256": input_digest(list({VISIBLE_FILE, router_eval_file})),
         }
+        if trace_context is not None:
+            report["telemetry"] = {
+                "environment": "kt4-eval", **trace_context,
+                **summarize_request_telemetry(comparison[ROUTER_MODE]["traces"]),
+            }
         if args.router_paraphrases:
             report["metadata"][ROUTER_MODE]["source_case_ids"] = {
                 record["id"]: record["source_case_id"] for record in router_records
@@ -374,7 +440,7 @@ def main() -> int:
             if args.holdout_review_output is not None:
                 private_traces[mode] = {"traces": data["traces"]}
         if args.holdout_review_output is not None:
-            with review_path.open("x", encoding="utf-8") as private_file:
+            with open(review_path, "x", encoding="utf-8", opener=lambda path, flags: os.open(path, flags, 0o600)) as private_file:
                 json.dump({"dataset": "holdout", "sha256": args.holdout_sha256.lower(),
                            "records": holdout_records, "modes": private_traces}, private_file, ensure_ascii=False)
     report["run_wall_ms"] = round((perf_counter() - clocks[0]) * 1000, 3)
@@ -385,7 +451,7 @@ def main() -> int:
     print(json.dumps({mode: data["summary"] for mode, data in report["modes"].items()}, indent=2))
     if router is not None:
         print(json.dumps({"router_comparison": {
-            mode: data["summary"] for mode, data in report["router_comparison"].items()
+            mode: data["summary"] for mode, data in comparison.items()
         }}, indent=2))
     if holdout_records:
         print(json.dumps({"holdout": {

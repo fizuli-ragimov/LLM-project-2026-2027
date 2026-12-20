@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 from typing import Literal
@@ -19,8 +20,9 @@ from kt3.llm_baseline import (
     as_dict, estimate_cost_usd, openai_client_from_environment, sha256_text,
 )
 from kt3.tools import Corpus, ToolError
+from kt3.telemetry import langfuse_usage
 
-PROMPT_VERSION = "llm_router_v1"
+PROMPT_VERSION = "llm_router_v2"
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / f"{PROMPT_VERSION}.txt"
 MAX_OUTPUT_TOKENS = 800
 
@@ -80,6 +82,8 @@ class LLMRouter:
     client: object
     sdk_version: str
     prompt: str
+    tracer: object | None = None
+    managed_prompt: object | None = None
 
     @classmethod
     def from_environment(cls) -> LLMRouter:
@@ -89,9 +93,14 @@ class LLMRouter:
     def metadata(self) -> dict:
         return {
             "model_requested": MODEL,
-            "prompt_file": f"kt3/prompts/{PROMPT_FILE.name}",
-            "prompt_version": PROMPT_VERSION,
+            "prompt_file": None if self.managed_prompt is not None else f"kt3/prompts/{PROMPT_FILE.name}",
+            "prompt_version": (
+                f"{self.managed_prompt.name}:{self.managed_prompt.version}"
+                if self.managed_prompt is not None else PROMPT_VERSION
+            ),
             "prompt_sha256": sha256_text(self.prompt),
+            "langfuse_prompt_name": getattr(self.managed_prompt, "name", None),
+            "langfuse_prompt_version": getattr(self.managed_prompt, "version", None),
             "api": "OpenAI Responses API",
             "sdk_version": self.sdk_version,
             "reasoning_effort": "low",
@@ -104,33 +113,98 @@ class LLMRouter:
             "pricing_usd_per_million_tokens": PRICING_USD_PER_MILLION,
         }
 
-    def _plan(self, payload: dict, event: dict) -> RoutingReply | None:
-        call_started = perf_counter()
-        usage = {}
-        try:
-            api_reply = self.client.responses.parse(
-                model=MODEL, instructions=self.prompt, input=json.dumps(payload, ensure_ascii=False),
-                reasoning={"effort": "low"}, max_output_tokens=MAX_OUTPUT_TOKENS,
-                text_format=RoutingReply, store=False,
+    def run(self, corpus: Corpus, session: Session, question: str, as_of: datetime, *,
+            step_limit: int = MAX_STEPS, fault: dict | None = None, restricted: bool = False,
+            trace_context: dict | None = None) -> dict:
+        if self.tracer is None:
+            return self._run(corpus, session, question, as_of, step_limit, fault, restricted)
+
+        metadata = {"mode": "llm_router", "dataset": "synthetic_smoke", **(trace_context or {})}
+        with self.tracer.start_as_current_observation(
+            name="llm_router_request", as_type="chain",
+            input={"question": question, "reference_time": as_of.isoformat()},
+            metadata=metadata,
+        ) as trace:
+            result = self._run(corpus, session, question, as_of, step_limit, fault, restricted)
+            result["trace_id"] = self.tracer.get_current_trace_id()
+            trace.update(
+                output={key: result[key] for key in ("status", "text", "reason", "answer", "state", "facts")},
+                metadata={
+                    **metadata, "trace_id": result["trace_id"],
+                    "duration_ms": result["duration_ms"], "step_budget": step_limit,
+                    "step_count": len(result["steps"]),
+                    "tool_call_count": sum(step["step"] != "route_llm" for step in result["steps"]),
+                    "tool_error_count": sum(
+                        step["step"] != "route_llm" and "error" in step for step in result["steps"]
+                    ),
+                    "status": result["status"],
+                    "reason": result["reason"],
+                    "analyst_recommended": result["analyst_recommended"],
+                    "ttft_ms": result["ttft_ms"],
+                    "model_cost_usd": result["model_cost_usd"],
+                    "model_cost_known": result["model_cost_usd"] is not None,
+                },
+                level="ERROR" if result["status"].startswith("report_") else None,
             )
-            usage = as_dict(getattr(api_reply, "usage", None))
-            event["model_actual"] = getattr(api_reply, "model", None)
-            event["response_id"] = getattr(api_reply, "id", None)
-            parsed = RoutingReply.model_validate(api_reply.output_parsed)
-            event["result"] = parsed.model_dump()
-            return parsed
-        except ValidationError:
-            event["error"] = {"code": "invalid_model_output"}
-        except Exception as error:
-            event["error"] = {"code": "model_error", "type": type(error).__name__}
-        finally:
+        return result
+
+    def _plan(self, payload: dict, event: dict) -> RoutingReply | None:
+        observation = self.tracer.start_as_current_observation(
+            name="route_llm", as_type="generation", input=payload, model=MODEL,
+            model_parameters={"reasoning_effort": "low", "max_output_tokens": MAX_OUTPUT_TOKENS},
+            version=event["input"]["prompt_version"], prompt=self.managed_prompt, metadata=event["input"],
+        ) if self.tracer is not None else nullcontext()
+        call_started = perf_counter()
+        with observation as generation:
+            usage = {}
+            parsed = None
+            first_text_at = None
+            event["ttft_ms"] = None
+            try:
+                with self.client.responses.stream(
+                    model=MODEL, instructions=self.prompt, input=json.dumps(payload, ensure_ascii=False),
+                    reasoning={"effort": "low"}, max_output_tokens=MAX_OUTPUT_TOKENS,
+                    text_format=RoutingReply, store=False,
+                ) as stream:
+                    for chunk in stream:
+                        if first_text_at is None and chunk.type == "response.output_text.delta" and chunk.delta:
+                            event["ttft_ms"] = round((perf_counter() - call_started) * 1000, 3)
+                            first_text_at = datetime.now(timezone.utc)
+                    api_reply = stream.get_final_response()
+                usage = as_dict(getattr(api_reply, "usage", None))
+                event["model_actual"] = getattr(api_reply, "model", None)
+                event["response_id"] = getattr(api_reply, "id", None)
+                candidate = api_reply.output_parsed
+                if candidate is None:
+                    raise ValueError("Missing parsed routing response.")
+                parsed = RoutingReply.model_validate(candidate)
+                event["result"] = parsed.model_dump()
+            except (ValidationError, ValueError):
+                event["error"] = {"code": "invalid_model_output"}
+            except Exception as error:
+                event["error"] = {"code": "model_error", "type": type(error).__name__}
+
             event["duration_ms"] = round((perf_counter() - call_started) * 1000, 3)
             event["usage"] = usage
-            event["model_cost_usd"] = estimate_cost_usd(usage)
-        return None
+            cost = event["model_cost_usd"] = estimate_cost_usd(usage)
+            if generation is not None:
+                error = event.get("error")
+                generation.update(
+                    model=event.get("model_actual"),
+                    output=event.get("result") if error is None else {"error": error},
+                    usage_details=langfuse_usage(usage),
+                    cost_details={"total": cost} if cost is not None else None,
+                    completion_start_time=first_text_at,
+                    level="ERROR" if error is not None else None,
+                    status_message=error["code"] if error is not None else None,
+                    metadata={**event["input"], "model_cost_known": cost is not None,
+                              "step_index": event["step_index"], "duration_ms": event["duration_ms"],
+                              "ttft_ms": event["ttft_ms"]},
+                )
+        return parsed
 
-    def run(self, corpus: Corpus, session: Session, question: str, as_of: datetime, *,
-            step_limit: int = MAX_STEPS, fault: dict | None = None, restricted: bool = False) -> dict:
+    def _run(self, corpus: Corpus, session: Session, question: str, as_of: datetime,
+             step_limit: int, fault: dict | None, restricted: bool) -> dict:
         started = perf_counter()
         session.expire(as_of)
         before = task_fields(session.revenue_task)
@@ -164,7 +238,7 @@ class LLMRouter:
                                   reason=event["error"]["code"])
             else:
                 # The local tool budget starts after routing, with the model step already counted.
-                execution = Execution(corpus, step_limit, fault or {})
+                execution = Execution(corpus, step_limit, fault or {}, tracer=self.tracer)
                 execution.steps = steps
                 facts = execution.facts
                 corrected = parsed.action == "update_period" and session.revenue_task is not None
@@ -177,6 +251,8 @@ class LLMRouter:
         return {
             **result, "steps": steps, "facts": facts,
             "duration_ms": round((perf_counter() - started) * 1000, 3),
+            "ttft_ms": steps[0]["ttft_ms"] if model_calls else None,
+            "analyst_recommended": result["status"] == "refuse" and result["reason"] == "unsupported",
             "state": {"before": before, "after": task_fields(session.revenue_task), "user_corrected": corrected},
             "step_budget": step_limit, "model_calls": model_calls, "model_cost_usd": model_cost,
         }

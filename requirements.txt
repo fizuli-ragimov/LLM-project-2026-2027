@@ -2,3 +2,4 @@ numpy>=2.2,<3
 pydantic>=2,<3
 snowballstemmer>=3,<4
 openai==2.14.0
+langfuse==4.15.4

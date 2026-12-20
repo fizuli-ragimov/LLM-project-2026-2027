@@ -3,6 +3,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections import Counter, deque
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from time import perf_counter
@@ -103,7 +104,7 @@ class Session:
 
 
 class Execution:
-    def __init__(self, corpus: Corpus, limit: int, fault: dict[str, int]):
+    def __init__(self, corpus: Corpus, limit: int, fault: dict[str, int], *, tracer=None):
         self.corpus = corpus
         self.limit = limit
         self.fault = fault
@@ -111,6 +112,7 @@ class Execution:
         self.steps = []
         self.facts = []
         self.counts = Counter()
+        self.tracer = tracer
 
     def call(self, kind: str, inputs: dict, run, serialize):
         if len(self.steps) >= self.limit or perf_counter() >= self.deadline:
@@ -120,18 +122,28 @@ class Execution:
         self.counts[kind] += 1
         start = perf_counter()
         event = {"step_index": len(self.steps), "step": kind, "input": inputs}
-        try:
-            if self.counts[kind] <= self.fault.get(kind, 0):
-                raise ToolError("timeout", "Воспроизведён таймаут инструмента в сценарии.")
-            value = run()
-            event["result"] = serialize(value)
-            return value
-        except ToolError as error:
-            event["error"] = {"code": error.code, "message": str(error)}
-            raise
-        finally:
-            event["duration_ms"] = round((perf_counter() - start) * 1000, 3)
-            self.steps.append(event)
+        observation = self.tracer.start_as_current_observation(
+            name=kind, as_type="tool", input=inputs,
+        ) if self.tracer is not None else nullcontext()
+        with observation as span:
+            try:
+                if self.counts[kind] <= self.fault.get(kind, 0):
+                    raise ToolError("timeout", "Воспроизведён таймаут инструмента в сценарии.")
+                value = run()
+                event["result"] = serialize(value)
+                if span is not None:
+                    span.update(output=event["result"])
+                return value
+            except ToolError as error:
+                event["error"] = {"code": error.code, "message": str(error)}
+                if span is not None:
+                    span.update(level="ERROR", status_message=error.code, output={"error": event["error"]})
+                raise
+            finally:
+                event["duration_ms"] = round((perf_counter() - start) * 1000, 3)
+                self.steps.append(event)
+                if span is not None:
+                    span.update(metadata={"step_index": event["step_index"], "duration_ms": event["duration_ms"]})
 
     def sql(self, template: str, period: str, windows: list[dict], shape=lambda rows: rows[0]):
         inputs = {"template": template, "period": period, "windows": windows}
