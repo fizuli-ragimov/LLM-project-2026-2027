@@ -1,0 +1,18 @@
+{
+  "as_of": "2026-12-20",
+  "currency": "USD",
+  "unit": "per million tokens, standard API pricing",
+  "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+  "models": {
+    "gpt-6.2-sol": {
+      "input": 2.0,
+      "cached": 0.1,
+      "write_30m": 2.5,
+      "write_12h": 5.0,
+      "output": 10.0,
+      "long_context_threshold": 272000,
+      "long_input_multiplier": 2.0,
+      "long_output_multiplier": 1.5
+    }
+  }
+}
