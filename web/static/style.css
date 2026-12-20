@@ -1,0 +1,79 @@
+:root {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #242927;
+  background: #fcfbf7;
+  --muted: #64716b;
+  --line: #e2e5de;
+  --green: #164b3c;
+  --accent: #e8f0e9;
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 284px minmax(0, 1fr); }
+button, textarea { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid #347e64; outline-offset: 3px; }
+button:disabled { cursor: wait; opacity: .58; }
+[hidden] { display: none !important; }
+.sidebar { background: #f3f5ef; border-right: 1px solid var(--line); padding: 26px 20px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 650; letter-spacing: -.03em; margin: 0 0 28px 4px; }
+.mark { width: 40px; height: 40px; display: grid; place-items: center; background: var(--green); color: white; border-radius: 12px; font-size: 24px; }
+small { display: block; font-size: 12px; color: var(--muted); font-weight: 450; margin-top: 3px; letter-spacing: 0; }
+.new { display: flex; align-items: center; gap: 9px; width: 100%; padding: 11px 12px; border: 1px solid #ced9d0; border-radius: 10px; background: #fafbf7; color: var(--green); font-size: 14px; font-weight: 600; }
+.new:hover, .example:hover { background: var(--accent); }
+.side-section { margin-top: 28px; }
+.side-section h2 { font-size: 12px; font-weight: 650; color: var(--muted); margin: 0 0 10px 6px; }
+.example { text-align: left; }
+.side-section .example { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 6px; background: transparent; border: 0; border-radius: 9px; color: inherit; font-size: 13px; font-weight: 600; }
+.side-section .example:hover { background: var(--accent); }
+.example-icon { color: var(--green); background: #e4ece3; width: 33px; height: 33px; flex: 0 0 auto; border-radius: 8px; display: grid; place-items: center; font-size: 18px; }
+.snapshot { margin-top: auto; padding: 20px 4px 0; display: flex; gap: 9px; align-items: baseline; font-size: 13px; }
+.dot { height: 7px; width: 7px; display: inline-block; border-radius: 50%; background: #50886a; }
+main { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.top { min-height: 69px; padding: 12px 32px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.workspace { font-size: 14px; font-weight: 650; }
+.conversation { overflow: auto; padding: 30px 24px; }
+.welcome { display: grid; justify-items: center; text-align: center; margin: clamp(24px, 11vh, 135px) auto 24px; max-width: 600px; }
+.welcome-mark { display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid #d5e0d6; border-radius: 20px; color: var(--green); background: var(--accent); font-size: 40px; line-height: 1; }
+h1 { font-family: Georgia, serif; font-weight: 500; font-size: clamp(33px, 4vw, 55px); line-height: 1.08; letter-spacing: -.035em; margin: 20px 0 0; }
+.welcome p { color: var(--muted); line-height: 1.6; margin: 16px 0 22px; max-width: 395px; }
+.starter { background: #fcfcf8; color: var(--green); font-size: 13px; padding: 9px 13px; border: 1px solid #d5e0d6; border-radius: 20px; }
+.starter span { margin-left: 6px; }
+.messages { display: flex; flex-direction: column; gap: 22px; max-width: 800px; margin: auto; overflow-wrap: anywhere; }
+.message { padding: 15px 18px; border-radius: 14px; font-size: 15px; line-height: 1.62; }
+.user { align-self: flex-end; max-width: 85%; background: var(--accent); white-space: pre-wrap; }
+.answer { align-self: stretch; background: #fff; border: 1px solid var(--line); }
+.answer-head { font-size: 12px; color: var(--green); font-weight: 650; margin-bottom: 7px; }
+.answer-text { white-space: pre-wrap; margin: 0 0 10px; }
+.answer h2 { font-size: 13px; margin: 14px 0 2px; }
+.sources { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+details { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
+summary { cursor: pointer; font-weight: 600; color: var(--green); }
+ol { padding-left: 21px; }
+pre { margin: 5px 0 10px; padding: 10px; background: #f4f6f1; font-size: 12px; overflow-x: auto; white-space: pre-wrap; }
+footer { width: min(100%, 848px); margin: auto; padding: 10px 24px 18px; }
+.composer { display: flex; align-items: flex-end; gap: 10px; background: #fff; border: 1px solid #cdd9cf; border-radius: 15px; padding: 11px; box-shadow: 0 6px 20px #14372a0a; }
+.composer:focus-within { border-color: #59917b; }
+textarea { min-width: 0; flex: 1; border: 0; background: none; resize: vertical; padding: 5px; max-height: 130px; }
+textarea:focus { outline: none; }
+.send { background: var(--green); border: 0; border-radius: 10px; color: white; width: 39px; height: 39px; font-size: 23px; }
+.send:hover { background: #23654f; }
+.hints { display: flex; justify-content: space-between; padding: 8px 2px 0; gap: 8px; font-size: 11px; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .sidebar { display: grid; grid-template-columns: 1fr auto; gap: 9px; padding: 11px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .brand { margin: 0; font-size: 16px; }
+  .mark { width: 32px; height: 32px; }
+  .new { padding: 6px 9px; }
+  .snapshot { display: none; }
+  .side-section { margin: 0; grid-column: 1/-1; display: flex; gap: 5px; overflow-x: auto; }
+  .side-section h2, .side-section small, .side-section .example-icon { display: none; }
+  .side-section .example { flex: 0 0 auto; background: #fafbf7; padding: 6px 8px; font-size: 11px; }
+  .top { min-height: 52px; padding: 9px 14px; }
+  .workspace { font-size: 12px; }
+  .conversation { padding: 14px; }
+  .welcome { margin-top: 25px; }
+  .welcome p { font-size: 14px; }
+  footer { padding: 6px 14px 10px; }
+  .key-hint { display: none; }
+}

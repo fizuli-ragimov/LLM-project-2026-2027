@@ -29,6 +29,34 @@ API, структурированные ответы и reasoning effort low. З
 оценки). Его можно изменить параметром `--as-of`. Снимок таблиц охватывает
 период с октября 2024 года по сентябрь 2026 года включительно.
 
+## Веб-чат
+
+Откройте PowerShell в корне проекта. Если ключ OpenAI уже задан в этом окне,
+сразу выполните команды установки и запуска.
+
+```powershell
+python -m pip install -r requirements.txt -r requirements-web.txt
+python -m uvicorn web.app:app --host 127.0.0.1 --port 8002
+```
+
+Откройте [веб-чат](http://127.0.0.1:8002). Если сайт просит ключ, остановите
+сервер клавишами Ctrl+C и задайте его в том же PowerShell.
+
+```powershell
+$analyticsKey = Read-Host 'Ключ OpenAI' -AsSecureString
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', $analyticsKey).Password
+Remove-Variable analyticsKey
+python -m uvicorn web.app:app --host 127.0.0.1 --port 8002
+```
+
+Кнопка «Обращения после релиза» проверяет цепочку из поиска документа,
+SQL и проверки ответа. В блоке «Как получен ответ» можно раскрыть решения
+модели, параметры SQL, найденные документы и проверенные факты. «Новый
+диалог» сбрасывает контекст. Сессии хранятся в памяти процесса.
+
+Запуск рассчитан на один локальный процесс. Для отправки трасс в Langfuse
+установите `LLM_WEB_TRACE=1` и ключи Langfuse в окружении сервера.
+
 ## Обработка запроса
 
 1. `database.py` подготавливает SQLite из `corpus/schema.sql` и четырех CSV.
