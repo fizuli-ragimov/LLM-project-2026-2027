@@ -106,8 +106,14 @@ class DatabaseTest(unittest.TestCase):
             self.assertTrue(caught.exception.repairable)
 
 
-CASES = {case["id"]: case for case in map(json.loads, (ROOT / "eval/visible.jsonl").read_text().splitlines())}
-SCENARIOS = {case["id"]: case for case in json.loads((ROOT / "kt3/scenarios.json").read_text())}
+CASES = {
+    case["id"]: case
+    for case in map(json.loads, (ROOT / "eval/visible.jsonl").read_text(encoding="utf-8").splitlines())
+}
+SCENARIOS = {
+    case["id"]: case
+    for case in json.loads((ROOT / "tests/fixtures/conversation_scenarios.json").read_text(encoding="utf-8"))
+}
 
 
 def unpack_input(model_input):
