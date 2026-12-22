@@ -37,9 +37,10 @@ class RecordingClient:
 
     @contextmanager
     def start_as_current_observation(self, **kwargs):
-        event = {"start": kwargs, "updates": []}
+        event = {"start": kwargs, "updates": [], "scores": []}
         self.events.append(event)
-        yield SimpleNamespace(update=lambda **data: event["updates"].append(data))
+        yield SimpleNamespace(update=lambda **data: event["updates"].append(data),
+                              score=lambda **data: event["scores"].append(data))
 
 
 class StageOneTest(unittest.TestCase):
@@ -134,6 +135,13 @@ class StageOneTest(unittest.TestCase):
         new_types = {event["start"]["as_type"] for event in self.tracer.events}
         self.assertTrue({"agent", "generation", "tool", "guardrail"} <= new_types)
         self.assertTrue(any("usage_details" in update for event in self.tracer.events for update in event["updates"]))
+        scored_observations = [event for event in self.tracer.events if event["scores"]]
+        self.assertEqual([event["start"]["name"] for event in scored_observations],
+                         ["analytics_request", "analytics_request"])
+        self.assertEqual([event["scores"] for event in scored_observations], [
+            [{"name": "step_count", "value": 4.0, "data_type": "NUMERIC"}],
+            [{"name": "step_count", "value": 0.0, "data_type": "NUMERIC"}],
+        ])
 
     def test_document_metrics_are_based_on_path_and_version(self):
         self.sequence(search_step(doc_ids=["policy_refund_v2"]),

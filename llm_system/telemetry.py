@@ -17,6 +17,13 @@ class Observation:
             except Exception as error:
                 self.owner.errors.append(type(error).__name__)
 
+    def score(self, name: str, value: float):
+        if self.span is not None:
+            try:
+                self.span.score(name=name, value=value, data_type="NUMERIC")
+            except Exception as error:
+                self.owner.errors.append(type(error).__name__)
+
 
 class Telemetry:
     def __init__(self, client=None):

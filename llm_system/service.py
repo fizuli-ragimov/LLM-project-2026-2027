@@ -70,8 +70,13 @@ class AnalyticsService:
         before_errors = len(self.telemetry.errors)
         with self.telemetry.span("analytics_request", "agent", input={"question": question, "reference_time": reference_time}) as span:
             result = self._run(question, reference_time, conversation=conversation, restricted=restricted)
-            span.update(output={"status": result["status"], "text": result["text"], "usage": result["usage"],
-                                "facts": result["facts"]}, metadata={"reason": result["reason"], "duration_ms": result["duration_ms"]})
+            span.update(
+                output={"status": result["status"], "text": result["text"], "usage": result["usage"],
+                        "facts": result["facts"]},
+                metadata={"status": result["status"], "reason": result["reason"],
+                          "duration_ms": result["duration_ms"]},
+            )
+            span.score("step_count", float(len(result["steps"])))
         result["telemetry"] = {"enabled": self.telemetry.client is not None, "errors": self.telemetry.errors[before_errors:]}
         return result
 
