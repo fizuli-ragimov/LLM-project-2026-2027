@@ -1,0 +1,30 @@
+[
+  {
+    "id": "user_corrects_month",
+    "description": "Уточнение пользователя меняет сентябрь на август. Выручка пересчитывается с новым окном.",
+    "turns": [
+      {
+        "question": "Какова признанная выручка за сентябрь 2026 года?",
+        "expect": {
+          "status": "answer",
+          "order": [
+            "sql:ok"
+          ],
+          "sql_start": "2026-09-01"
+        }
+      },
+      {
+        "question": "Нет, за август",
+        "expect": {
+          "status": "answer",
+          "order": [
+            "sql:ok"
+          ],
+          "sql_start": "2026-08-01",
+          "answer": 191963321.25,
+          "user_corrected": true
+        }
+      }
+    ]
+  }
+]

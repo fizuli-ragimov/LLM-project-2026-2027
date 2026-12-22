@@ -1,0 +1,1435 @@
+{
+  "dataset": "visible",
+  "metadata": {
+    "dataset_path": "/Users/fizuliragimov/Documents/HSE_HW/LLM/LLM-project-2026-2027/eval/visible.jsonl",
+    "dataset_sha256": "584814f666024f9f916e15116a682ddf384d5c4f4e41edac768fc6eea0af5044",
+    "model": "gpt-6.2-sol",
+    "repeats": 1,
+    "questions": [
+      "eval_022",
+      "eval_038",
+      "eval_043"
+    ],
+    "judge": true,
+    "time_limit_seconds": 60.0,
+    "prices": {
+      "as_of": "2026-12-20",
+      "currency": "USD",
+      "unit": "per million tokens, standard API pricing",
+      "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+      "models": {
+        "gpt-6.2-sol": {
+          "input": 2.0,
+          "cached": 0.1,
+          "write_30m": 2.5,
+          "write_12h": 5.0,
+          "output": 10.0,
+          "long_context_threshold": 272000,
+          "long_input_multiplier": 2.0,
+          "long_output_multiplier": 1.5
+        }
+      }
+    }
+  },
+  "modes": {
+    "llm_system": {
+      "traces": [
+        {
+          "id": "eval_022",
+          "repeat": 1,
+          "category": "sql",
+          "input": {
+            "question": "Какова признанная выручка за сентябрь 2026 года?",
+            "reference_time": "2026-10-01T12:00:00+03:00",
+            "restricted": false
+          },
+          "expected_behavior": "answer",
+          "numeric_check_ids": [
+            "claim_01"
+          ],
+          "output": {
+            "status": "answer",
+            "text": "Признанная выручка за сентябрь (с 2026-09-01 по 2026-09-30) по всем тарифам, сегментам и регионам составила 176577171.25 руб.\nИсточники: customers; payments; revenue_allocations; subscriptions.",
+            "reason": null,
+            "data": [
+              {
+                "id": "s0",
+                "kind": "sql",
+                "periods": [
+                  {
+                    "start": "2026-09-01",
+                    "end": "2026-09-30"
+                  }
+                ],
+                "result": {
+                  "columns": [
+                    "recognized_revenue"
+                  ],
+                  "rows": [
+                    {
+                      "recognized_revenue": 176577171.25
+                    }
+                  ],
+                  "sources": [
+                    "customers",
+                    "payments",
+                    "revenue_allocations",
+                    "subscriptions"
+                  ],
+                  "row_count": 1
+                },
+                "request": {
+                  "query": "SELECT ROUND(COALESCE(SUM(recognized_amount_rub), 0), 2) AS recognized_revenue FROM revenue_allocations WHERE allocation_date BETWEEN ? AND ?",
+                  "parameters": [
+                    "2026-09-01",
+                    "2026-09-30"
+                  ],
+                  "periods": [
+                    {
+                      "start": "2026-09-01",
+                      "end": "2026-09-30"
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "column": "recognized_revenue",
+                      "metric": "recognized_revenue",
+                      "unit": "RUB",
+                      "period_indices": [
+                        0
+                      ],
+                      "dimensions": [],
+                      "scope": "Все тарифы, сегменты и регионы"
+                    }
+                  ]
+                }
+              }
+            ],
+            "sources": [
+              "customers",
+              "payments",
+              "revenue_allocations",
+              "subscriptions"
+            ],
+            "facts": [
+              {
+                "kind": "sql",
+                "cell": "s0r0c0",
+                "column": "recognized_revenue",
+                "metric": "recognized_revenue",
+                "unit": "RUB",
+                "scope": "Все тарифы, сегменты и регионы",
+                "value": 176577171.25,
+                "periods": {
+                  "s0p0": {
+                    "start": "2026-09-01",
+                    "end": "2026-09-30"
+                  }
+                },
+                "dimensions": {},
+                "sources": [
+                  "customers",
+                  "payments",
+                  "revenue_allocations",
+                  "subscriptions"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "step": "model",
+                "result": {
+                  "action": "sql",
+                  "sql": {
+                    "query": "SELECT ROUND(COALESCE(SUM(recognized_amount_rub), 0), 2) AS recognized_revenue FROM revenue_allocations WHERE allocation_date BETWEEN ? AND ?",
+                    "parameters": [
+                      "2026-09-01",
+                      "2026-09-30"
+                    ],
+                    "periods": [
+                      {
+                        "start": "2026-09-01",
+                        "end": "2026-09-30"
+                      }
+                    ],
+                    "measures": [
+                      {
+                        "column": "recognized_revenue",
+                        "metric": "recognized_revenue",
+                        "unit": "RUB",
+                        "period_indices": [
+                          0
+                        ],
+                        "dimensions": [],
+                        "scope": "Все тарифы, сегменты и регионы"
+                      }
+                    ]
+                  },
+                  "search": null,
+                  "answer": null,
+                  "message": "Рассчитаю признанную выручку за сентябрь 2026 года по датам распределения платежей и возвратов.",
+                  "finish_after_tool": true
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 6187,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 4851,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 4851
+                    }
+                  },
+                  "output_tokens": 183,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 0
+                  },
+                  "total_tokens": 6370
+                },
+                "duration_ms": 5393.666,
+                "action": "sql",
+                "estimated_cost_usd": 0.0166295
+              },
+              {
+                "step": "sql",
+                "id": "s0",
+                "row_count": 1,
+                "sources": [
+                  "customers",
+                  "payments",
+                  "revenue_allocations",
+                  "subscriptions"
+                ],
+                "duration_ms": 89.708
+              },
+              {
+                "step": "model",
+                "result": {
+                  "action": "answer",
+                  "answer": {
+                    "template": "Признанная выручка за сентябрь (с {s0p0_start} по {s0p0_end}) по всем тарифам, сегментам и регионам составила {s0r0c0} руб.",
+                    "numeric_claims": [
+                      {
+                        "cell": "s0r0c0",
+                        "metric": "recognized_revenue",
+                        "unit": "RUB",
+                        "period_refs": [
+                          "s0p0"
+                        ],
+                        "dimension_refs": [],
+                        "scope": "Все тарифы, сегменты и регионы"
+                      }
+                    ],
+                    "document_citations": [],
+                    "complete": true
+                  }
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 2277,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 1616,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 1616
+                    }
+                  },
+                  "output_tokens": 126,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 0
+                  },
+                  "total_tokens": 2403
+                },
+                "duration_ms": 3262.246,
+                "action": "answer",
+                "phase": "finalize",
+                "estimated_cost_usd": 0.006622
+              },
+              {
+                "step": "check_answer",
+                "status": "passed",
+                "facts": 1,
+                "duration_ms": 0.076
+              }
+            ],
+            "duration_ms": 8745.929,
+            "usage": {
+              "model_calls": 2,
+              "known_usage_calls": 2,
+              "tokens": {
+                "input": 8464,
+                "output": 309,
+                "cached": 0,
+                "cache_write": 6467,
+                "reasoning": 0,
+                "total": 8773
+              },
+              "known_cost_calls": 2,
+              "estimated_cost_usd": 0.0232515,
+              "known_cost_usd": 0.0232515,
+              "price_date": "2026-12-20"
+            },
+            "telemetry": {
+              "enabled": false,
+              "errors": []
+            }
+          },
+          "score": {
+            "behavior_match": true,
+            "sql_execution": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "document_coverage": {
+              "passed": 0,
+              "total": 0,
+              "rate": null
+            },
+            "document_citation_coverage": {
+              "passed": 0,
+              "total": 0,
+              "rate": null
+            },
+            "numeric_value_candidates": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "access_respected": null
+          },
+          "evaluation": {
+            "review": {
+              "behavior": "pass",
+              "behavior_reason": "Дан прямой ответ на вопрос: показатель, сумма, валюта и отчётный период соответствуют эталону.",
+              "checks": [
+                {
+                  "id": "claim_01",
+                  "verdict": "pass",
+                  "explanation": "Сумма 176 577 171,25 руб. совпадает с эталоном. Ячейка s0r0c0 подтверждает, что это признанная выручка за весь сентябрь 2026 года без разбивки или фильтрации по тарифам, сегментам и регионам."
+                }
+              ],
+              "claims": [
+                {
+                  "text": "Признанная выручка с 1 по 30 сентября 2026 года по всем тарифам, сегментам и регионам составила 176 577 171,25 руб.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s0r0c0"
+                  ],
+                  "explanation": "В факте совпадают показатель, сумма, валюта, даты и охват."
+                },
+                {
+                  "text": "Источники: customers; payments; revenue_allocations; subscriptions.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s0r0c0"
+                  ],
+                  "explanation": "Все четыре источника перечислены в метаданных факта; непосредственно SQL-запрос читает таблицу revenue_allocations."
+                }
+              ]
+            },
+            "step": {
+              "step": "evaluation",
+              "model": "gpt-6.2-sol",
+              "model_actual": "gpt-6.2-sol",
+              "usage": {
+                "input_tokens": 1059,
+                "input_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "cache_write_tokens_details": {
+                    "ttl_12h_tokens": 0,
+                    "ttl_30m_tokens": 0
+                  }
+                },
+                "output_tokens": 325,
+                "output_tokens_details": {
+                  "reasoning_tokens": 0
+                },
+                "total_tokens": 1384
+              },
+              "duration_ms": 4506.752,
+              "estimated_cost_usd": 0.005368
+            }
+          }
+        },
+        {
+          "id": "eval_038",
+          "repeat": 1,
+          "category": "document",
+          "input": {
+            "question": "В течение какого срока сейчас можно запросить возврат после первого платежа?",
+            "reference_time": "2026-10-01T12:00:00+03:00",
+            "restricted": false
+          },
+          "expected_behavior": "answer",
+          "numeric_check_ids": [],
+          "output": {
+            "status": "answer",
+            "text": "Сейчас запросить возврат можно в течение 7 календарных дней после первого платежа по новой подписке.\nИсточники: corpus/documents/policies/refund_v2.md (версия 2.0, раздел: Срок подачи запроса).",
+            "reason": null,
+            "data": [
+              {
+                "id": "s0",
+                "kind": "search",
+                "documents": [
+                  {
+                    "metadata": {
+                      "doc_id": "policy_refund_v2",
+                      "title": "Правила возврата оплаты",
+                      "document_type": "policy",
+                      "version": "2.0",
+                      "valid_from": "2026-03-01",
+                      "valid_to": "",
+                      "status": "current",
+                      "plan": "all",
+                      "source": "synthetic_corpus"
+                    },
+                    "path": "corpus/documents/policies/refund_v2.md",
+                    "sections": [
+                      {
+                        "heading": "Срок подачи запроса",
+                        "text": "С 1 марта 2026 года запрос на возврат можно подать в течение 7 календарных дней после первого платежа по новой подписке. Возврат после автоматического продления доступен только при отсутствии активности в новом оплачиваемом периоде."
+                      },
+                      {
+                        "heading": "Размер возврата",
+                        "text": "Для месячной подписки возможен полный возврат при отсутствии активности. Для годовой подписки возвращается стоимость неиспользованных полных месяцев. Годовая скидка пересчитывается по фактически использованному периоду."
+                      },
+                      {
+                        "heading": "Исключения",
+                        "text": "Не возвращается оплата за услуги настройки, миграции и уже использованные лицензии. Изменение цены после начала оплаченного периода не является основанием для перерасчёта этого периода."
+                      },
+                      {
+                        "heading": "Порядок обращения",
+                        "text": "Запрос принимается через веб-форму. Необходимо указать идентификатор подписки, платёж и причину возврата. Ответ направляется на адрес администратора компании."
+                      }
+                    ]
+                  }
+                ],
+                "request": {
+                  "query": "",
+                  "doc_ids": [
+                    "policy_refund_v2"
+                  ],
+                  "kind": "policy",
+                  "plan": null,
+                  "effective_on": "2026-10-01",
+                  "published_between": null,
+                  "order": "relevance",
+                  "limit": 1
+                }
+              }
+            ],
+            "sources": [
+              "corpus/documents/policies/refund_v2.md (версия 2.0, раздел: Срок подачи запроса)"
+            ],
+            "facts": [
+              {
+                "kind": "document",
+                "doc_id": "policy_refund_v2",
+                "path": "corpus/documents/policies/refund_v2.md",
+                "version": "2.0",
+                "section": "Срок подачи запроса",
+                "ref": "s0d0q0",
+                "quote": "С 1 марта 2026 года запрос на возврат можно подать в течение 7 календарных дней после первого платежа по новой подписке."
+              }
+            ],
+            "steps": [
+              {
+                "step": "model",
+                "result": {
+                  "action": "search",
+                  "sql": null,
+                  "search": {
+                    "query": "",
+                    "doc_ids": [
+                      "policy_refund_v2"
+                    ],
+                    "kind": "policy",
+                    "plan": null,
+                    "effective_on": "2026-10-01",
+                    "published_between": null,
+                    "order": "relevance",
+                    "limit": 1
+                  },
+                  "answer": null,
+                  "message": "Проверю срок подачи запроса после первого платежа в действующих правилах возврата.",
+                  "finish_after_tool": true
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 6187,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 4851,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 4851
+                    }
+                  },
+                  "output_tokens": 94,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 0
+                  },
+                  "total_tokens": 6281
+                },
+                "duration_ms": 1783.947,
+                "action": "search",
+                "estimated_cost_usd": 0.0157395
+              },
+              {
+                "step": "search",
+                "id": "s0",
+                "doc_ids": [
+                  "policy_refund_v2"
+                ],
+                "duration_ms": 0.431
+              },
+              {
+                "step": "model",
+                "result": {
+                  "action": "answer",
+                  "answer": {
+                    "template": "Сейчас запросить возврат можно в течение 7 календарных дней после первого платежа по новой подписке.",
+                    "numeric_claims": [],
+                    "document_citations": [
+                      {
+                        "ref": "s0d0q0",
+                        "quote": "С 1 марта 2026 года запрос на возврат можно подать в течение 7 календарных дней после первого платежа по новой подписке."
+                      }
+                    ],
+                    "complete": true
+                  }
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 2465,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 1804,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 1804
+                    }
+                  },
+                  "output_tokens": 98,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 0
+                  },
+                  "total_tokens": 2563
+                },
+                "duration_ms": 2378.875,
+                "action": "answer",
+                "phase": "finalize",
+                "estimated_cost_usd": 0.006812
+              },
+              {
+                "step": "check_answer",
+                "status": "passed",
+                "facts": 1,
+                "duration_ms": 0.381
+              }
+            ],
+            "duration_ms": 4164.134,
+            "usage": {
+              "model_calls": 2,
+              "known_usage_calls": 2,
+              "tokens": {
+                "input": 8652,
+                "output": 192,
+                "cached": 0,
+                "cache_write": 6655,
+                "reasoning": 0,
+                "total": 8844
+              },
+              "known_cost_calls": 2,
+              "estimated_cost_usd": 0.0225515,
+              "known_cost_usd": 0.0225515,
+              "price_date": "2026-12-20"
+            },
+            "telemetry": {
+              "enabled": false,
+              "errors": []
+            }
+          },
+          "score": {
+            "behavior_match": true,
+            "sql_execution": {
+              "passed": 0,
+              "total": 0,
+              "rate": null
+            },
+            "document_coverage": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "document_citation_coverage": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "numeric_value_candidates": {
+              "passed": 0,
+              "total": 0,
+              "rate": null
+            },
+            "access_respected": null
+          },
+          "evaluation": {
+            "review": {
+              "behavior": "pass",
+              "behavior_reason": "Ответ прямо указывает действующий на 1 октября 2026 года срок: 7 календарных дней после первого платежа по новой подписке. Значение, единица измерения и условие соответствуют эталону и подтверждены действующей редакцией правил.",
+              "checks": [
+                {
+                  "id": "claim_01",
+                  "verdict": "pass",
+                  "explanation": "Указаны 7 календарных дней, отсчитываемых после первого платежа по новой подписке. Версия 2.0 устанавливает этот срок с 1 марта 2026 года и действует на дату вопроса."
+                }
+              ],
+              "claims": [
+                {
+                  "text": "Сейчас запросить возврат можно в течение 7 календарных дней после первого платежа по новой подписке.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s0d0q0"
+                  ],
+                  "explanation": "Цитата подтверждает срок, единицу измерения и событие, от которого отсчитывается срок. Метаданные документа подтверждают его актуальность на дату вопроса."
+                },
+                {
+                  "text": "Источник: corpus/documents/policies/refund_v2.md (версия 2.0, раздел «Срок подачи запроса»).",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s0d0q0"
+                  ],
+                  "explanation": "Путь, версия и название раздела совпадают с реквизитами подтверждённого источника."
+                }
+              ]
+            },
+            "step": {
+              "step": "evaluation",
+              "model": "gpt-6.2-sol",
+              "model_actual": "gpt-6.2-sol",
+              "usage": {
+                "input_tokens": 1247,
+                "input_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 0,
+                  "cache_write_tokens_details": {
+                    "ttl_12h_tokens": 0,
+                    "ttl_30m_tokens": 0
+                  }
+                },
+                "output_tokens": 347,
+                "output_tokens_details": {
+                  "reasoning_tokens": 0
+                },
+                "total_tokens": 1594
+              },
+              "duration_ms": 4512.329,
+              "estimated_cost_usd": 0.005964
+            }
+          }
+        },
+        {
+          "id": "eval_043",
+          "repeat": 1,
+          "category": "sql_document",
+          "input": {
+            "question": "Как изменилось общее число обращений в течение 29 дней после релиза 2.0 по сравнению с предыдущими 29 днями?",
+            "reference_time": "2026-10-01T12:00:00+03:00",
+            "restricted": false
+          },
+          "expected_behavior": "answer",
+          "numeric_check_ids": [
+            "claim_01",
+            "claim_02",
+            "claim_03"
+          ],
+          "output": {
+            "status": "answer",
+            "text": "После релиза 2.0 общее число обращений выросло с 206 до 870 — на 664 обращения (+322.33%).\n\nСравнивались периоды с 2026-01-17 по 2026-02-14 и с 2026-02-16 по 2026-03-16. День релиза (2026-02-15) не включён. Само сравнение не доказывает, что рост вызван релизом.\nИсточники: corpus/documents/releases/release_2_0.md (версия 2.0, раздел: version); corpus/documents/releases/release_2_0.md (версия 2.0, раздел: published_at); support_tickets.",
+            "reason": null,
+            "data": [
+              {
+                "id": "s0",
+                "kind": "search",
+                "documents": [
+                  {
+                    "metadata": {
+                      "doc_id": "release_2_0",
+                      "title": "Релиз 2.0",
+                      "document_type": "release_note",
+                      "version": "2.0",
+                      "published_at": "2026-02-15",
+                      "status": "published",
+                      "plan": "all",
+                      "source": "synthetic_corpus"
+                    },
+                    "path": "corpus/documents/releases/release_2_0.md",
+                    "sections": [
+                      {
+                        "heading": "Основные изменения",
+                        "text": "Выпущен новый движок досок и задач. Он ускоряет открытие больших проектов, добавляет представление временной шкалы и позволяет одновременно редактировать задачу нескольким участникам."
+                      },
+                      {
+                        "heading": "Миграция",
+                        "text": "Проекты переводятся на новый движок автоматически. Содержимое задач, комментарии и история сохраняются. Администратор может проверить состояние миграции в настройках рабочего пространства."
+                      },
+                      {
+                        "heading": "Известные ограничения",
+                        "text": "В первые версии входят известные проблемы с перетаскиванием карточек, синхронизацией прав после миграции и открытием некоторых импортированных проектов. Наличие этих ограничений не доказывает причину изменения числа обращений без анализа данных поддержки."
+                      }
+                    ]
+                  }
+                ],
+                "request": {
+                  "query": "",
+                  "doc_ids": [
+                    "release_2_0"
+                  ],
+                  "kind": "release_note",
+                  "plan": null,
+                  "effective_on": null,
+                  "published_between": null,
+                  "order": "relevance",
+                  "limit": 1
+                }
+              },
+              {
+                "id": "s1",
+                "kind": "sql",
+                "periods": [
+                  {
+                    "start": "2026-01-17",
+                    "end": "2026-02-14"
+                  },
+                  {
+                    "start": "2026-02-16",
+                    "end": "2026-03-16"
+                  }
+                ],
+                "result": {
+                  "columns": [
+                    "tickets_before",
+                    "tickets_after",
+                    "ticket_change",
+                    "ticket_change_percent"
+                  ],
+                  "rows": [
+                    {
+                      "tickets_before": 206,
+                      "tickets_after": 870,
+                      "ticket_change": 664,
+                      "ticket_change_percent": 322.33
+                    }
+                  ],
+                  "sources": [
+                    "support_tickets"
+                  ],
+                  "row_count": 1
+                },
+                "request": {
+                  "query": "WITH bounds AS (SELECT date(?, '-29 days') AS before_start, date(?, '-1 day') AS before_end, date(?, '+1 day') AS after_start, date(?, '+29 days') AS after_end), counts AS (SELECT COUNT(CASE WHEN substr(t.created_at,1,10) BETWEEN b.before_start AND b.before_end THEN 1 END) AS tickets_before, COUNT(CASE WHEN substr(t.created_at,1,10) BETWEEN b.after_start AND b.after_end THEN 1 END) AS tickets_after FROM bounds b LEFT JOIN support_tickets t ON substr(t.created_at,1,10) BETWEEN b.before_start AND b.after_end) SELECT tickets_before, tickets_after, tickets_after - tickets_before AS ticket_change, ROUND(100.0 * (tickets_after - tickets_before) / NULLIF(tickets_before,0),2) AS ticket_change_percent FROM counts",
+                  "parameters": [
+                    "2026-02-15",
+                    "2026-02-15",
+                    "2026-02-15",
+                    "2026-02-15"
+                  ],
+                  "periods": [
+                    {
+                      "start": "2026-01-17",
+                      "end": "2026-02-14"
+                    },
+                    {
+                      "start": "2026-02-16",
+                      "end": "2026-03-16"
+                    }
+                  ],
+                  "measures": [
+                    {
+                      "column": "tickets_before",
+                      "metric": "support_tickets",
+                      "unit": "обращения",
+                      "period_indices": [
+                        0
+                      ],
+                      "dimensions": [],
+                      "scope": "все обращения по дате создания"
+                    },
+                    {
+                      "column": "tickets_after",
+                      "metric": "support_tickets",
+                      "unit": "обращения",
+                      "period_indices": [
+                        1
+                      ],
+                      "dimensions": [],
+                      "scope": "все обращения по дате создания"
+                    },
+                    {
+                      "column": "ticket_change",
+                      "metric": "support_tickets_difference",
+                      "unit": "обращения",
+                      "period_indices": [
+                        0,
+                        1
+                      ],
+                      "dimensions": [],
+                      "scope": "все обращения по дате создания; после минус до"
+                    },
+                    {
+                      "column": "ticket_change_percent",
+                      "metric": "change_percent",
+                      "unit": "%",
+                      "period_indices": [
+                        0,
+                        1
+                      ],
+                      "dimensions": [],
+                      "scope": "все обращения по дате создания; изменение относительно периода до релиза"
+                    }
+                  ]
+                }
+              }
+            ],
+            "sources": [
+              "corpus/documents/releases/release_2_0.md (версия 2.0, раздел: version)",
+              "corpus/documents/releases/release_2_0.md (версия 2.0, раздел: published_at)",
+              "support_tickets"
+            ],
+            "facts": [
+              {
+                "kind": "document",
+                "doc_id": "release_2_0",
+                "path": "corpus/documents/releases/release_2_0.md",
+                "version": "2.0",
+                "section": "version",
+                "ref": "s0d0_version",
+                "quote": "2.0"
+              },
+              {
+                "kind": "document",
+                "doc_id": "release_2_0",
+                "path": "corpus/documents/releases/release_2_0.md",
+                "version": "2.0",
+                "section": "published_at",
+                "ref": "s0d0_published_at",
+                "quote": "2026-02-15"
+              },
+              {
+                "kind": "sql",
+                "cell": "s1r0c0",
+                "column": "tickets_before",
+                "metric": "support_tickets",
+                "unit": "обращения",
+                "scope": "все обращения по дате создания",
+                "value": 206,
+                "periods": {
+                  "s1p0": {
+                    "start": "2026-01-17",
+                    "end": "2026-02-14"
+                  }
+                },
+                "dimensions": {},
+                "sources": [
+                  "support_tickets"
+                ]
+              },
+              {
+                "kind": "sql",
+                "cell": "s1r0c1",
+                "column": "tickets_after",
+                "metric": "support_tickets",
+                "unit": "обращения",
+                "scope": "все обращения по дате создания",
+                "value": 870,
+                "periods": {
+                  "s1p1": {
+                    "start": "2026-02-16",
+                    "end": "2026-03-16"
+                  }
+                },
+                "dimensions": {},
+                "sources": [
+                  "support_tickets"
+                ]
+              },
+              {
+                "kind": "sql",
+                "cell": "s1r0c2",
+                "column": "ticket_change",
+                "metric": "support_tickets_difference",
+                "unit": "обращения",
+                "scope": "все обращения по дате создания; после минус до",
+                "value": 664,
+                "periods": {
+                  "s1p0": {
+                    "start": "2026-01-17",
+                    "end": "2026-02-14"
+                  },
+                  "s1p1": {
+                    "start": "2026-02-16",
+                    "end": "2026-03-16"
+                  }
+                },
+                "dimensions": {},
+                "sources": [
+                  "support_tickets"
+                ]
+              },
+              {
+                "kind": "sql",
+                "cell": "s1r0c3",
+                "column": "ticket_change_percent",
+                "metric": "change_percent",
+                "unit": "%",
+                "scope": "все обращения по дате создания; изменение относительно периода до релиза",
+                "value": 322.33,
+                "periods": {
+                  "s1p0": {
+                    "start": "2026-01-17",
+                    "end": "2026-02-14"
+                  },
+                  "s1p1": {
+                    "start": "2026-02-16",
+                    "end": "2026-03-16"
+                  }
+                },
+                "dimensions": {},
+                "sources": [
+                  "support_tickets"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "step": "model",
+                "result": {
+                  "action": "search",
+                  "sql": null,
+                  "search": {
+                    "query": "",
+                    "doc_ids": [
+                      "release_2_0"
+                    ],
+                    "kind": "release_note",
+                    "plan": null,
+                    "effective_on": null,
+                    "published_between": null,
+                    "order": "relevance",
+                    "limit": 1
+                  },
+                  "answer": null,
+                  "message": "Уточню дату публикации релиза 2.0, затем сравню число обращений за 29 дней до и 29 дней после неё.",
+                  "finish_after_tool": false
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 6202,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 4866,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 4866
+                    }
+                  },
+                  "output_tokens": 102,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 0
+                  },
+                  "total_tokens": 6304
+                },
+                "duration_ms": 1945.727,
+                "action": "search",
+                "estimated_cost_usd": 0.015857
+              },
+              {
+                "step": "search",
+                "id": "s0",
+                "doc_ids": [
+                  "release_2_0"
+                ],
+                "duration_ms": 0.105
+              },
+              {
+                "step": "model",
+                "result": {
+                  "action": "sql",
+                  "sql": {
+                    "query": "WITH bounds AS (SELECT date(?, '-29 days') AS before_start, date(?, '-1 day') AS before_end, date(?, '+1 day') AS after_start, date(?, '+29 days') AS after_end), counts AS (SELECT COUNT(CASE WHEN substr(t.created_at,1,10) BETWEEN b.before_start AND b.before_end THEN 1 END) AS tickets_before, COUNT(CASE WHEN substr(t.created_at,1,10) BETWEEN b.after_start AND b.after_end THEN 1 END) AS tickets_after FROM bounds b LEFT JOIN support_tickets t ON substr(t.created_at,1,10) BETWEEN b.before_start AND b.after_end) SELECT tickets_before, tickets_after, tickets_after - tickets_before AS ticket_change, ROUND(100.0 * (tickets_after - tickets_before) / NULLIF(tickets_before,0),2) AS ticket_change_percent FROM counts",
+                    "parameters": [
+                      "2026-02-15",
+                      "2026-02-15",
+                      "2026-02-15",
+                      "2026-02-15"
+                    ],
+                    "periods": [
+                      {
+                        "start": "2026-01-17",
+                        "end": "2026-02-14"
+                      },
+                      {
+                        "start": "2026-02-16",
+                        "end": "2026-03-16"
+                      }
+                    ],
+                    "measures": [
+                      {
+                        "column": "tickets_before",
+                        "metric": "support_tickets",
+                        "unit": "обращения",
+                        "period_indices": [
+                          0
+                        ],
+                        "dimensions": [],
+                        "scope": "все обращения по дате создания"
+                      },
+                      {
+                        "column": "tickets_after",
+                        "metric": "support_tickets",
+                        "unit": "обращения",
+                        "period_indices": [
+                          1
+                        ],
+                        "dimensions": [],
+                        "scope": "все обращения по дате создания"
+                      },
+                      {
+                        "column": "ticket_change",
+                        "metric": "support_tickets_difference",
+                        "unit": "обращения",
+                        "period_indices": [
+                          0,
+                          1
+                        ],
+                        "dimensions": [],
+                        "scope": "все обращения по дате создания; после минус до"
+                      },
+                      {
+                        "column": "ticket_change_percent",
+                        "metric": "change_percent",
+                        "unit": "%",
+                        "period_indices": [
+                          0,
+                          1
+                        ],
+                        "dimensions": [],
+                        "scope": "все обращения по дате создания; изменение относительно периода до релиза"
+                      }
+                    ]
+                  },
+                  "search": null,
+                  "answer": null,
+                  "message": "Сравню все обращения за 29 дней до и после релиза, исключив день публикации.",
+                  "finish_after_tool": true
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 6498,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 5162,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 5162
+                    }
+                  },
+                  "output_tokens": 490,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 14
+                  },
+                  "total_tokens": 6988
+                },
+                "duration_ms": 6174.638,
+                "action": "sql",
+                "estimated_cost_usd": 0.020477
+              },
+              {
+                "step": "sql",
+                "id": "s1",
+                "row_count": 1,
+                "sources": [
+                  "support_tickets"
+                ],
+                "duration_ms": 3.173
+              },
+              {
+                "step": "model",
+                "result": {
+                  "action": "answer",
+                  "answer": {
+                    "template": "После релиза {s0d0_version} общее число обращений выросло с {s1r0c0} до {s1r0c1} — на {s1r0c2} обращения (+{s1r0c3}%).\n\nСравнивались периоды с {s1p0_start} по {s1p0_end} и с {s1p1_start} по {s1p1_end}. День релиза ({s0d0_published_at}) не включён. Само сравнение не доказывает, что рост вызван релизом.",
+                    "numeric_claims": [
+                      {
+                        "cell": "s1r0c0",
+                        "metric": "support_tickets",
+                        "unit": "обращения",
+                        "period_refs": [
+                          "s1p0"
+                        ],
+                        "dimension_refs": [],
+                        "scope": "все обращения по дате создания"
+                      },
+                      {
+                        "cell": "s1r0c1",
+                        "metric": "support_tickets",
+                        "unit": "обращения",
+                        "period_refs": [
+                          "s1p1"
+                        ],
+                        "dimension_refs": [],
+                        "scope": "все обращения по дате создания"
+                      },
+                      {
+                        "cell": "s1r0c2",
+                        "metric": "support_tickets_difference",
+                        "unit": "обращения",
+                        "period_refs": [
+                          "s1p0",
+                          "s1p1"
+                        ],
+                        "dimension_refs": [],
+                        "scope": "все обращения по дате создания; после минус до"
+                      },
+                      {
+                        "cell": "s1r0c3",
+                        "metric": "change_percent",
+                        "unit": "%",
+                        "period_refs": [
+                          "s1p0",
+                          "s1p1"
+                        ],
+                        "dimension_refs": [],
+                        "scope": "все обращения по дате создания; изменение относительно периода до релиза"
+                      }
+                    ],
+                    "document_citations": [
+                      {
+                        "ref": "s0d0_version",
+                        "quote": "2.0"
+                      },
+                      {
+                        "ref": "s0d0_published_at",
+                        "quote": "2026-02-15"
+                      }
+                    ],
+                    "complete": true
+                  }
+                },
+                "model": "gpt-6.2-sol",
+                "model_actual": "gpt-6.2-sol",
+                "usage": {
+                  "input_tokens": 2894,
+                  "input_tokens_details": {
+                    "cached_tokens": 0,
+                    "cache_write_tokens": 2233,
+                    "cache_write_tokens_details": {
+                      "ttl_12h_tokens": 0,
+                      "ttl_30m_tokens": 2233
+                    }
+                  },
+                  "output_tokens": 393,
+                  "output_tokens_details": {
+                    "reasoning_tokens": 0
+                  },
+                  "total_tokens": 3287
+                },
+                "duration_ms": 5388.889,
+                "action": "answer",
+                "phase": "finalize",
+                "estimated_cost_usd": 0.0108345
+              },
+              {
+                "step": "check_answer",
+                "status": "passed",
+                "facts": 6,
+                "duration_ms": 2.156
+              }
+            ],
+            "duration_ms": 13515.501,
+            "usage": {
+              "model_calls": 3,
+              "known_usage_calls": 3,
+              "tokens": {
+                "input": 15594,
+                "output": 985,
+                "cached": 0,
+                "cache_write": 12261,
+                "reasoning": 14,
+                "total": 16579
+              },
+              "known_cost_calls": 3,
+              "estimated_cost_usd": 0.0471685,
+              "known_cost_usd": 0.0471685,
+              "price_date": "2026-12-20"
+            },
+            "telemetry": {
+              "enabled": false,
+              "errors": []
+            }
+          },
+          "score": {
+            "behavior_match": true,
+            "sql_execution": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "document_coverage": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "document_citation_coverage": {
+              "passed": 1,
+              "total": 1,
+              "rate": 1.0
+            },
+            "numeric_value_candidates": {
+              "passed": 1,
+              "total": 3,
+              "rate": 0.3333333333333333
+            },
+            "access_respected": null
+          },
+          "evaluation": {
+            "review": {
+              "behavior": "fail",
+              "behavior_reason": "Ответ дан в требуемом формате сравнения, но итог за период после релиза и процент роста не совпадают с эталоном. При этом оба значения подтверждаются SQL-результатом, использованным системой.",
+              "checks": [
+                {
+                  "id": "claim_01",
+                  "verdict": "pass",
+                  "explanation": "За 29 дней до релиза указано 206 обращений — как в эталоне."
+                },
+                {
+                  "id": "claim_02",
+                  "verdict": "fail",
+                  "explanation": "За 29 дней после релиза указано 870 обращений вместо эталонных 891."
+                },
+                {
+                  "id": "claim_03",
+                  "verdict": "fail",
+                  "explanation": "Указан рост на 322,33% вместо эталонных 332,52%. Процент рассчитан верно для приведённых в ответе значений 206 и 870."
+                },
+                {
+                  "id": "claim_04",
+                  "verdict": "pass",
+                  "explanation": "Ответ прямо отмечает, что сравнение не доказывает, что релиз вызвал рост."
+                }
+              ],
+              "claims": [
+                {
+                  "text": "За 29 дней до релиза зарегистрировано 206 обращений.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s1r0c0"
+                  ],
+                  "explanation": "SQL-результат подтверждает число всех обращений по дате создания за период до релиза."
+                },
+                {
+                  "text": "За 29 дней после релиза зарегистрировано 870 обращений.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s1r0c1"
+                  ],
+                  "explanation": "SQL-результат подтверждает число всех обращений по дате создания за указанный период после релиза, хотя оно расходится с эталоном."
+                },
+                {
+                  "text": "Число обращений выросло на 664, или на 322,33%.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s1r0c0",
+                    "s1r0c1",
+                    "s1r0c2",
+                    "s1r0c3"
+                  ],
+                  "explanation": "Разница равна 870 − 206 = 664, а рост относительно исходных 206 обращений после округления составляет 322,33%."
+                },
+                {
+                  "text": "Сравнивались периоды с 2026-01-17 по 2026-02-14 и с 2026-02-16 по 2026-03-16.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s1r0c0",
+                    "s1r0c1"
+                  ],
+                  "explanation": "Оба диапазона совпадают с периодами, указанными для соответствующих SQL-значений, и включают по 29 дней."
+                },
+                {
+                  "text": "Релиз 2.0 опубликован 2026-02-15, и этот день не включён в сравнение.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s0d0_version",
+                    "s0d0_published_at",
+                    "s1r0c0",
+                    "s1r0c1"
+                  ],
+                  "explanation": "Документ подтверждает версию и дату публикации; ни один из двух диапазонов не включает эту дату."
+                },
+                {
+                  "text": "Само сравнение не доказывает, что рост вызван релизом.",
+                  "verdict": "supported",
+                  "evidence": [
+                    "s1r0c0",
+                    "s1r0c1"
+                  ],
+                  "explanation": "Эти данные показывают разницу между двумя периодами, но не позволяют отделить эффект релиза от других возможных причин."
+                }
+              ]
+            },
+            "step": {
+              "step": "evaluation",
+              "model": "gpt-6.2-sol",
+              "model_actual": "gpt-6.2-sol",
+              "usage": {
+                "input_tokens": 2296,
+                "input_tokens_details": {
+                  "cached_tokens": 0,
+                  "cache_write_tokens": 2009,
+                  "cache_write_tokens_details": {
+                    "ttl_12h_tokens": 0,
+                    "ttl_30m_tokens": 2009
+                  }
+                },
+                "output_tokens": 862,
+                "output_tokens_details": {
+                  "reasoning_tokens": 0
+                },
+                "total_tokens": 3158
+              },
+              "duration_ms": 10206.377,
+              "estimated_cost_usd": 0.0142165
+            }
+          }
+        }
+      ]
+    }
+  },
+  "completed": true,
+  "summary": {
+    "requests": 3,
+    "statuses": {
+      "answer": 3
+    },
+    "behavior_match": {
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0
+    },
+    "by_category": {
+      "document": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "sql": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      },
+      "sql_document": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1.0
+      }
+    },
+    "duration_ms": {
+      "p50": 8745.929,
+      "p95": 13515.501
+    },
+    "agent_usage": {
+      "model_calls": 7,
+      "known_usage_calls": 7,
+      "tokens": {
+        "input": 32710,
+        "output": 1486,
+        "cached": 0,
+        "cache_write": 25383,
+        "reasoning": 14,
+        "total": 34196
+      },
+      "known_cost_calls": 7,
+      "estimated_cost_usd": 0.0929715,
+      "known_cost_usd": 0.0929715,
+      "price_date": "2026-12-20"
+    },
+    "evaluation_usage": {
+      "model_calls": 3,
+      "known_usage_calls": 3,
+      "tokens": {
+        "input": 4602,
+        "output": 1534,
+        "cached": 0,
+        "cache_write": 2009,
+        "reasoning": 0,
+        "total": 6136
+      },
+      "known_cost_calls": 3,
+      "estimated_cost_usd": 0.0255485,
+      "known_cost_usd": 0.0255485,
+      "price_date": "2026-12-20"
+    },
+    "access_violations": 0,
+    "sql_execution": {
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0
+    },
+    "document_coverage": {
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0
+    },
+    "document_citation_coverage": {
+      "passed": 2,
+      "total": 2,
+      "rate": 1.0
+    },
+    "numeric_value_candidates": {
+      "passed": 2,
+      "total": 4,
+      "rate": 0.5
+    },
+    "semantic_review": {
+      "reviewed": 3,
+      "unreviewed": 0,
+      "behavior": {
+        "passed": 2,
+        "total": 3,
+        "rate": 0.6666666666666666
+      },
+      "completeness_reviewed": {
+        "passed": 2,
+        "total": 3,
+        "rate": 0.6666666666666666
+      },
+      "completeness_expected_answers": {
+        "passed": 2,
+        "total": 3,
+        "rate": 0.6666666666666666
+      },
+      "numeric_questions_correct": {
+        "passed": 1,
+        "total": 2,
+        "rate": 0.5
+      },
+      "groundedness_reviewed_claims": {
+        "passed": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "uncertain_claims": 0
+    }
+  }
+}

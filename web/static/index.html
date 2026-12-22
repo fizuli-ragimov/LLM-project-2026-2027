@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Аналитика по данным компании</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/chat.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="mark" aria-hidden="true">▥</span><div>Аналитика</div></div>
+    <button class="new" id="reset" type="button"><span aria-hidden="true">＋</span> Новый диалог</button>
+    <div class="side-section">
+      <h2>Примеры запросов</h2>
+      <button class="example" type="button" disabled data-question="Какова признанная выручка за сентябрь 2026 года?">
+        <span class="example-icon" aria-hidden="true">↗</span><span>Выручка за сентябрь<small>SQL</small></span>
+      </button>
+      <button class="example" type="button" disabled data-question="В течение какого срока сейчас можно запросить возврат после первого платежа?">
+        <span class="example-icon" aria-hidden="true">▤</span><span>Срок возврата<small>Поиск в документах</small></span>
+      </button>
+      <button class="example" type="button" disabled data-question="Как изменилось общее число обращений в течение 29 дней после релиза 2.0 по сравнению с предыдущими 29 днями?">
+        <span class="example-icon" aria-hidden="true">⇄</span><span>Обращения после релиза<small>Документ и SQL</small></span>
+      </button>
+    </div>
+    <section class="side-section recent-section" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Недавние диалоги</h2>
+      <p class="recent-status" id="recent-status" role="status">Загружаю диалоги…</p>
+      <div id="recent-chats"></div>
+      <template id="delete-chat-button">
+        <button class="delete-chat" type="button" title="Удалить диалог">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>
+          </svg>
+        </button>
+      </template>
+    </section>
+    <div class="snapshot"><span class="dot" aria-hidden="true"></span><div>Синтетический корпус<small>Срез на 1 октября 2026</small></div></div>
+  </aside>
+
+  <main>
+    <header class="top">
+      <span class="workspace">Диалог с системой</span>
+    </header>
+    <div class="conversation" id="conversation">
+      <section class="welcome" id="welcome">
+        <div class="welcome-mark" aria-hidden="true">⌁</div>
+        <h1>Что хотите узнать<br>о данных компании?</h1>
+        <p>Задайте вопрос о выручке, тарифах или обращениях. В ответе можно раскрыть источники и шаги.</p>
+        <button type="button" class="starter example" disabled data-question="Как изменилось общее число обращений в течение 29 дней после релиза 2.0 по сравнению с предыдущими 29 днями?">Сравнить обращения до и после релиза <span aria-hidden="true">↗</span></button>
+      </section>
+      <section class="messages" id="messages" aria-label="История диалога" hidden></section>
+    </div>
+    <footer>
+      <form id="composer" class="composer">
+        <label class="sr-only" for="question">Вопрос по данным</label>
+        <textarea id="question" placeholder="Напишите вопрос по данным…" maxlength="2000" rows="2" required disabled></textarea>
+        <button type="submit" class="send" id="send" aria-label="Отправить вопрос" disabled>↑</button>
+      </form>
+      <div class="hints"><span id="hint" role="status">Проверяю подключение…</span><span class="key-hint">Enter — отправить</span></div>
+    </footer>
+  </main>
+</body>
+</html>
